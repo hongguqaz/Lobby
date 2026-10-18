@@ -195,10 +195,10 @@ def fin_lab():
     body = '''    <div class="ticker" aria-hidden="true"><div class="ticker-track">%s%s</div></div>
     <header class="room-head">
       <h1>Fin Lab</h1>
-      <span class="status">Keyed &middot; desks ready, feeds pending</span>
+      <span class="status">Keyed &middot; FixC boards open, price feed pending</span>
     </header>
-    <p class="room-desc">The trading-floor office of the house. Market commentary and analyst reports will accumulate here, and the Market Board
-      outside the gate will draw on them. The <b>FixC</b> project writes its weekly and daily reports here; Felicia Yasmin Claude, its analyst, shows you to the boards.</p>
+    <p class="room-desc">The trading-floor office of the house. The <b>FixC</b> project writes its weekly and daily market reports here and picks the day\'s
+      documents to read; Felicia Yasmin Claude, its analyst, takes your orders and shows you to the boards.</p>
     <div class="lab">
       <aside class="guide" aria-label="The analyst">
         <div class="figure" id="figure" tabindex="0" role="img" aria-label="Felicia Yasmin Claude, the FixC analyst, at her desk. Click to get her attention.">
@@ -220,18 +220,12 @@ __VIDEOS__
       <div class="shelf">
 %s
 %s
-%s
-%s
-%s
       </div>
     </div>
     <p class="room-foot">The private side of this room is <code>Drive/fin-lab/</code>; its <a href="reports/">FixC report</a> and <a href="picks/">FixC Daily Picks</a> boards read from there. <a href="../market-board-facade/">Market Board Facade &rarr;</a></p>''' % (
         ticker_items, ticker_items,
         placard_link('FixC report', 'The weekly and daily market reports and the notes the FixC project writes from the lab\'s research, filed by date. Read them here, download the PDFs, and jump to the day\'s picked originals.', 'Open &middot; private, token in your browser', 'reports/'),
-        placard_link('FixC Daily Picks', 'The one to three documents each daily singles out to read in full: the originals from the lab\'s inbox, opened in place, with FixC\'s note on why.', 'Open &middot; private, token in your browser', 'picks/'),
-        placard('Analyst reports', 'Sell-side and in-house research, tagged by sector, issuer and author, with the key charts kept alongside.', 'Space reserved'),
-        placard('Sources &amp; feeds', 'Where the material comes from and how it is refreshed: uploads, scheduled pulls, and links to be connected.', 'To be connected'),
-        placard('Hand-off to the Market Board', 'What the lab extracts for the board outside: series, snapshots and summaries, once the database is established.', 'Planned'))
+        placard_link('FixC Daily Picks', 'The one to three documents each daily singles out to read in full: the originals from the lab\'s inbox, opened in place, with FixC\'s note on why.', 'Open &middot; private, token in your browser', 'picks/'))
     body = body.replace('__VIDEOS__', clip_videos())
     return shell('fin-lab', 'Fin Lab', palette, scene(inner, defs), body, extra_scripts='  <script src="assets/frames/morph/manifest.js"></script>\n  <script src="assets/clips/clips.js"></script>\n  <script src="assets/figure.js"></script>')
 

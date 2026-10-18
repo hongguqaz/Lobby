@@ -539,8 +539,8 @@
     navTimers.push(setTimeout(function () { navigate(href); }, 12000));   // whatever happens
   }
   /* An order for FixC. The project lives on claude.ai and has no door of its own, so she
-     takes the order in the clip (a "request" clip when one is prepared, else an
-     acknowledgement), the instruction is copied to the clipboard while the click still
+     takes the order in a clip (the "request" clip or one of her acknowledgements), the
+     instruction is copied to the clipboard while the click still
      counts as a gesture, and a chip then opens the project for the visitor to paste it.
      The chip is a button until the project's address is known (asked once, kept in this
      browser) and a plain link afterwards, so no popup is ever opened from script. */
@@ -603,6 +603,19 @@
     var line = (pendingOrder.copied.ok ? L.fixc.copied : L.fixc.nocopy).replace('%s', text);
     if (opts.speak) say(line, 'listen'); else caption(line);
   }
+  /* An order may be answered by the request clip (the visitor asking, her yes) or by any
+     of her acknowledgements, never the same one twice in a row. */
+  var lastOrderClip = null;
+  function pickOrderClip() {
+    var names = variants('request').concat(variants('ack'));
+    if (!names.length) return null;
+    var pool = names.length > 1 ? names.filter(function (n) { return n !== lastOrderClip; }) : names;
+    var name = pool[Math.floor(Math.random() * pool.length)];
+    lastOrderClip = name;
+    if (upNext.ack === name) delete upNext.ack;
+    warm(name);
+    return name;
+  }
   function requestFixC(kind) {
     if (busy) return;
     var L = LINES[lang], text = L.fixc[kind];
@@ -616,7 +629,7 @@
       busy = false; touch(); queueNext(); scheduleIdle(); offerOpen();
     };
     engage(function () {
-      var name = variants('request').length ? pickVariant('request') : pickVariant('ack');
+      var name = pickOrderClip();
       caption(CLIPS[name] && CLIPS[name].kind === 'request' ? L.clips.request : L.clips.ack);
       playClip(name, function () { goTo('mid', 600, EASE.inOut, done); });
     });
