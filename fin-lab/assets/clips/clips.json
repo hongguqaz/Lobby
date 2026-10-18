@@ -14,8 +14,8 @@
    "mp4_kb": 1420,
    "webm_kb": 728
   },
-  "ack": {
-   "kind": "ack",
+  "request": {
+   "kind": "request",
    "start": "mid",
    "end": "mid",
    "reframe": false,

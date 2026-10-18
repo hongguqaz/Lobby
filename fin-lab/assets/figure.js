@@ -32,6 +32,7 @@
       rooms: 'Across the hall is the Legal Quarter. Maiden Hall is upstairs over the door, the Library is in the tower above us, and the Garden is outside.',
       prices: 'The price feed is not connected yet; the ticker above is only a placeholder. Once it is live I will read the prices out right here.',
       react: ['Yes?', 'I am listening.', 'Careful, the coffee is hot.', 'Today\'s daily is on the board.', 'Shall I walk you to the boards?'],
+      back: ['Welcome back. What next?', 'Back already? Shall we look at something else?'],
       groups: { boards: 'Boards', fixc: 'For FixC', about: 'The house' },
       chips: { report: 'Today\'s report, please', picks: 'Show me today\'s picks', prices: 'Market prices today?',
                daily: 'A daily report, please', weekly: 'A weekly report, please', url: 'Project address',
@@ -57,6 +58,7 @@
       rooms: '복도 건너편은 Legal Quarter, 정문 위층은 Maiden Hall, 우리 위 탑은 Library, 밖은 Garden입니다.',
       prices: '시장 가격 피드는 아직 연결 전이에요. 위의 티커도 자리만 잡아 둔 상태고요. 연결되면 여기서 바로 읽어 드릴게요.',
       react: ['네?', '듣고 있어요.', '커피 조심하세요, 뜨거워요.', '오늘 데일리는 올려 두었어요.', '게시판으로 안내해 드릴까요?'],
+      back: ['다녀오셨어요? 다음은 무엇을 볼까요?', '벌써 돌아오셨네요. 다른 것도 보여 드릴까요?'],
       groups: { boards: '게시판', fixc: 'FixC에게', about: '안내' },
       chips: { report: '오늘 분석보고서 제출해 줘', picks: '오늘 선별자료 보고 싶어', prices: '오늘 시장가격은?',
                daily: 'Daily 리포트 부탁해', weekly: 'Weekly 리포트 부탁해', url: '프로젝트 주소',
@@ -71,7 +73,7 @@
               badUrl: 'claude.ai 프로젝트 주소 같지 않아요. claude.ai에서 프로젝트를 연 뒤 주소창의 주소를 복사해 주세요.' },
       hint: '저를 클릭하면 인사할게요.',
       clips: { greet: '안녕하세요?', ack: '네, 알겠습니다.', work: '(화면을 보며 자료를 찾습니다.)', bye: '또 봐요.',
-               request: '— 그 보고서 내일까지 제출 부탁해요.\n— 네, 알겠습니다.' }
+               request: '— 그 보고서 내일까지 부탁해.\n— 네, 알겠습니다.' }
     }
   };
   var FRAME_IDS = ['look', 'talk', 'wave', 'point', 'blink', 'listen', 'wave-mid', 'point-mid'];
@@ -439,7 +441,7 @@
       var a = chipLink(L.chips[pair[0]], pair[1], null, null);
       a.addEventListener('click', function (e) {
         if (modified(e)) return;
-        if (clipMode && busy) { clearNav(); return; }
+        if (clipMode && busy) { clearNav(); markReturn(); return; }   // a plain link while she is busy
         e.preventDefault(); goWithClip(a.href);
       });
       chips.appendChild(a);
@@ -463,7 +465,7 @@
     var a = chipLink(L.chips.go, '../market-board-facade/', null, null);
     a.addEventListener('click', function (e) {
       if (modified(e)) return;
-      if (!clipMode || mode !== 'engaged' || busy) { clearNav(); return; }   // a plain link, and the last click wins
+      if (!clipMode || mode !== 'engaged' || busy) { clearNav(); markReturn(); return; }   // a plain link, and the last click wins
       e.preventDefault();
       var href = a.href;
       clearNav(); navigating = true;
@@ -478,28 +480,46 @@
      back/forward cache (the Back button) finds her free, not frozen mid-sentence. */
   var navTimers = [], navigating = false;
   function clearNav() { navTimers.forEach(clearTimeout); navTimers = []; navigating = false; }
+  var RETURN_KEY = 'lobby-fin-lab:return';
+  function markReturn() { try { sessionStorage.setItem(RETURN_KEY, String(Date.now())); } catch (e) { /* ignore */ } }
   function navigate(href) {
     clearNav();
     busy = false; clearTimeout(quietTimer); clearTimeout(idleTimer);
+    markReturn();
     window.location.href = href;
   }
+  /* True when this load is the visitor coming back (Back button) from a page she walked them to. */
+  function cameBack() {
+    var mark = 0, type = '';
+    try { mark = +sessionStorage.getItem(RETURN_KEY) || 0; sessionStorage.removeItem(RETURN_KEY); } catch (e) { /* ignore */ }
+    try { var nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0]; type = nav ? nav.type : ''; } catch (e) { /* ignore */ }
+    return !!mark && type === 'back_forward' && Date.now() - mark < 1800000;
+  }
+  /* The page restored from the back/forward cache (the Back button from a board): whatever
+     was running is dropped, and she is at her desk, attentive, ready for the next request. */
   function resetAfterReturn() {
     clearNav();
-    busy = false; mode = 'rest'; pendingOrder = null;
+    busy = false; pendingOrder = null;
     clearTimeout(holdTimer); clearTimeout(talkTimer); clearTimeout(idleTimer); clearTimeout(quietTimer); clearTimeout(leaveTimer);
     if (typing) { clearInterval(typing); typing = null; }
     talking = false; figure.classList.remove('talking');
     Object.keys(videos).forEach(function (k) { var v = videos[k]; v.classList.remove('on'); try { v.pause(); } catch (e) { /* ignore */ } });
     if (anim) { anim.cancel = true; anim = null; } pending = null;
-    goTo('base', 500, EASE.inOut);
     renderChips();
-    caption(clipMode ? LINES[lang].hint : pick(LINES[lang].greet));
-    scheduleIdle();
+    if (clipMode) {
+      mode = 'engaged';
+      goTo('mid', 500, EASE.inOut, function () { warmClips(); touch(); scheduleIdle(); });
+      caption(pick(LINES[lang].back));
+    } else {
+      mode = 'rest';
+      goTo('base', 500, EASE.inOut);
+      say(pick(LINES[lang].back), 'listen');
+      scheduleIdle();
+    }
   }
   window.addEventListener('pageshow', function (e) { if (e.persisted) resetAfterReturn(); });
-  /* A board: "yes, understood", then the page changes while she is still looking at you.
-     The acknowledgement clips run about eight seconds with the words in the first four, so
-     the visitor is walked over once she has answered, not when the clip ends. */
+  /* A board: "yes, understood" played to its end, then the page changes. A clip that never
+     starts, or stalls, still hands the visitor over after a moment. */
   function goWithClip(href) {
     touch();
     if (!clipMode) {
@@ -514,10 +534,9 @@
     clearNav(); navigating = true;
     engage(function () {
       caption(LINES[lang].clips.ack);
-      playClip(pickVariant('ack'), function () { navigate(href); },
-        function () { navTimers.push(setTimeout(function () { navigate(href); }, 4300)); });   // from the moment the clip plays
+      playClip(pickVariant('ack'), function () { navigate(href); });
     });
-    navTimers.push(setTimeout(function () { navigate(href); }, 9500));   // whatever happens
+    navTimers.push(setTimeout(function () { navigate(href); }, 12000));   // whatever happens
   }
   /* An order for FixC. The project lives on claude.ai and has no door of its own, so she
      takes the order in the clip (a "request" clip when one is prepared, else an
@@ -825,7 +844,12 @@
     if (greeted) return; greeted = true;
     wave(); say(pick(LINES[lang].greet), has('wave') ? 'wave' : null);
   }
-  if (clipMode) {
+  if (cameBack()) {
+    // back from a board: she is still at her desk, attentive, and asks what is next
+    greeted = true;
+    caption(pick(LINES[lang].back));
+    setTimeout(resetAfterReturn, 350);
+  } else if (clipMode) {
     // Her voice needs a click first (browsers only allow sound after a gesture), so she
     // glances at the visitor and the bubble invites the click.
     caption(LINES[lang].hint);
