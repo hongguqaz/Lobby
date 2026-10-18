@@ -32,17 +32,20 @@
       rooms: 'Across the hall is the Legal Quarter. Maiden Hall is upstairs over the door, the Library is in the tower above us, and the Garden is outside.',
       prices: 'The price feed is not connected yet; the ticker above is only a placeholder. Once it is live I will read the prices out right here.',
       react: ['Yes?', 'I am listening.', 'Careful, the coffee is hot.', 'Today\'s daily is on the board.', 'Shall I walk you to the boards?'],
-      groups: { boards: 'The boards', fixc: 'For FixC', about: 'The house' },
+      groups: { boards: 'Boards', fixc: 'For FixC', about: 'The house' },
       chips: { report: 'Today\'s report, please', picks: 'Show me today\'s picks', prices: 'Market prices today?',
                daily: 'A daily report, please', weekly: 'A weekly report, please', url: 'Project address',
                what: 'What is this room?', board: 'And the Market Board?', rooms: 'The other rooms', bye: 'That is all, thank you', go: 'Take me to the board →',
-               open: 'Open the FixC project ↗' },
+               open: 'Open the FixC project ↗', openTitle: 'Opens claude.ai in a new tab' },
+      wait: 'One moment, let me finish.',
       fixc: { daily: 'Daily report, please.', weekly: 'Weekly report, please.',
               copied: 'Noted. I copied the order "%s" for you: open the FixC project with the button below and paste it there. The report shows up on the board as soon as FixC pushes it.',
               nocopy: 'Noted. Open the FixC project with the button below and write: "%s". The report shows up on the board as soon as FixC pushes it.',
-              askUrl: 'Paste the address of the FixC project on claude.ai (kept in this browser only):' },
+              askUrl: 'Paste the address of the FixC project on claude.ai, for example https://claude.ai/project/... (kept in this browser only):',
+              saved: 'Address saved. Press the button once more and the FixC project opens in a new tab.',
+              badUrl: 'That does not look like a claude.ai project address. Open the project on claude.ai and copy the address from the address bar.' },
       hint: 'Click me and I will say hello.',
-      clips: { greet: 'Hello! Welcome to the Fin Lab. I am Felicia, FixC\'s analyst; call me Fixy if you like.', ack: 'Yes, understood.', work: '(She turns to the screen to look it up.)', bye: 'See you again.',
+      clips: { greet: 'Hello!', ack: 'Yes, understood.', work: '(She turns to the screen to look it up.)', bye: 'See you again.',
                request: '— That report by tomorrow, please.\n— Yes, understood.' }
     },
     ko: {
@@ -58,13 +61,16 @@
       chips: { report: '오늘 분석보고서 제출해 줘', picks: '오늘 선별자료 보고 싶어', prices: '오늘 시장가격은?',
                daily: 'Daily 리포트 부탁해', weekly: 'Weekly 리포트 부탁해', url: '프로젝트 주소',
                what: '이 방은 무엇인가요?', board: 'Market Board는요?', rooms: '다른 방들', bye: '그럼 이만', go: 'Market Board로 →',
-               open: 'FixC 프로젝트 열기 ↗' },
+               open: 'FixC 프로젝트 열기 ↗', openTitle: 'claude.ai가 새 탭으로 열려요' },
+      wait: '잠시만요, 하던 말 마저 할게요.',
       fixc: { daily: 'Daily 리포트 부탁해.', weekly: 'Weekly 리포트 부탁해.',
-              copied: '네. 지시문 "%s"을 복사해 두었어요. 아래 버튼으로 FixC 프로젝트를 열고 붙여 넣어 주세요. FixC가 올리는 대로 게시판에 바로 보여요.',
+              copied: '네. 지시문을 복사해 두었어요: "%s". 아래 버튼으로 FixC 프로젝트를 열고 붙여 넣어 주세요. FixC가 올리는 대로 게시판에 바로 보여요.',
               nocopy: '네. 아래 버튼으로 FixC 프로젝트를 열고 이렇게 적어 주세요: "%s". FixC가 올리는 대로 게시판에 바로 보여요.',
-              askUrl: 'claude.ai의 FixC 프로젝트 주소를 붙여 넣어 주세요 (이 브라우저에만 저장합니다):' },
+              askUrl: 'claude.ai의 FixC 프로젝트 주소를 붙여 넣어 주세요. 예: https://claude.ai/project/... (이 브라우저에만 저장합니다):',
+              saved: '주소를 저장했어요. 버튼을 한 번 더 누르면 FixC 프로젝트가 새 탭으로 열려요.',
+              badUrl: 'claude.ai 프로젝트 주소 같지 않아요. claude.ai에서 프로젝트를 연 뒤 주소창의 주소를 복사해 주세요.' },
       hint: '저를 클릭하면 인사할게요.',
-      clips: { greet: '안녕하세요? 핀랩의 펠리시아예요. FixC의 분석을 맡고 있어요. 편하게 픽시라고 불러 주셔도 돼요.', ack: '네, 알겠습니다.', work: '(화면을 보며 자료를 찾습니다.)', bye: '또 봐요.',
+      clips: { greet: '안녕하세요?', ack: '네, 알겠습니다.', work: '(화면을 보며 자료를 찾습니다.)', bye: '또 봐요.',
                request: '— 그 보고서 내일까지 제출 부탁해요.\n— 네, 알겠습니다.' }
     }
   };
@@ -363,14 +369,17 @@
     };
     if (anim) pending = { id: 'look', ms: 300, ease: EASE.out, then: settle }; else goTo('look', 300, EASE.out, settle);
   }
+  var sayCurrent = 0;    // the say() whose deferred callbacks may still speak; captions bump it
   function say(text, gesture) {
     if (busy) return;
+    var me = ++sayCurrent;
     if (typing) { clearInterval(typing); typing = null; }
     clearTimeout(talkTimer); clearTimeout(holdTimer); talking = false; figure.classList.remove('talking');
     bubbleText.textContent = '';
     if (reduced) { bubbleText.textContent = text; if (gesture && has(gesture)) { setStatic(gesture); pose = gesture; } return; }
     var i = 0;
     var type = function () {
+      if (me !== sayCurrent) return;
       typing = setInterval(function () {
         i++;
         bubbleText.textContent = text.slice(0, i);
@@ -381,12 +390,13 @@
       // hand up, a couple of waves, then it comes down as she starts to speak
       goTo('wave', 800, EASE.inOut, function () {
         waveHand(2, function () {
-          holdTimer = setTimeout(function () { startTalking(); type(); }, 250);
+          holdTimer = setTimeout(function () { if (me !== sayCurrent) return; startTalking(); type(); }, 250);
         });
       });
     } else if (gesture && has(gesture)) {
       // point or listen: she takes the pose, begins speaking, and lets it go a moment later
       goTo(gesture, 850, EASE.inOut, function () {
+        if (me !== sayCurrent) return;
         type();
         holdTimer = setTimeout(startTalking, 1300);
       });
@@ -413,118 +423,185 @@
     return a;
   }
   function groupLabel(text) { var s = document.createElement('span'); s.className = 'group'; s.textContent = text; return s; }
+  function modified(e) { return e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey; }
+  /* A chip pressed while a clip is running: say so instead of swallowing the click. */
+  function whenFree(fn) {
+    if (clipMode && busy) { if (!typing) caption(LINES[lang].wait); return; }
+    fn();
+  }
   function renderChips() {
     var L = LINES[lang];
     chips.replaceChildren();
-    // the boards: she says yes and walks you there (the links work without her, too)
+    // the boards: she says yes and walks you there; while she is busy, or with a modifier
+    // key, the links behave as plain links
     chips.appendChild(groupLabel(L.groups.boards));
     [['report', 'reports/'], ['picks', 'picks/']].forEach(function (pair) {
       var a = chipLink(L.chips[pair[0]], pair[1], null, null);
-      a.addEventListener('click', function (e) { e.preventDefault(); goWithClip(a.href); });
+      a.addEventListener('click', function (e) {
+        if (modified(e)) return;
+        if (clipMode && busy) { clearNav(); return; }
+        e.preventDefault(); goWithClip(a.href);
+      });
       chips.appendChild(a);
     });
-    chips.appendChild(chipButton(L.chips.prices, null, function () { touch(); if (clipMode) answerWithClips(L.prices); else say(L.prices, 'point'); }));
+    chips.appendChild(chipButton(L.chips.prices, null, function () { whenFree(function () { touch(); if (clipMode) answerWithClips(L.prices); else say(L.prices, 'point'); }); }));
     // orders for FixC: she takes the order, the visitor hands it to the project
     chips.appendChild(groupLabel(L.groups.fixc));
     ['daily', 'weekly'].forEach(function (kind) {
-      chips.appendChild(chipButton(L.chips[kind], null, function () { requestFixC(kind); }));
+      chips.appendChild(chipButton(L.chips[kind], null, function () { whenFree(function () { requestFixC(kind); }); }));
     });
-    chips.appendChild(chipButton(L.chips.url, 'minor', function () { setFixcUrl(true); }));
+    chips.appendChild(chipButton(L.chips.url, 'minor', function () { touch(); var before = fixcUrl(); var u = setFixcUrl(true); if (u && u !== before && pendingOrder) { offerOpen({ quiet: true }); caption(L.fixc.saved); } }));
+    if (pendingOrder) chips.insertBefore(openChip(), chips.querySelector('button.minor'));
     // the house
     chips.appendChild(groupLabel(L.groups.about));
     [['what', null], ['board', 'point'], ['rooms', 'listen']].forEach(function (pair) {
-      chips.appendChild(chipButton(L.chips[pair[0]], null, function () { touch(); if (clipMode) answerWithClips(L[pair[0]]); else say(L[pair[0]], pair[1]); }));
+      chips.appendChild(chipButton(L.chips[pair[0]], null, function () { whenFree(function () { touch(); if (clipMode) answerWithClips(L[pair[0]]); else say(L[pair[0]], pair[1]); }); }));
     });
     if (clipMode) {
-      chips.appendChild(chipButton(L.chips.bye, 'bye', function () { if (mode === 'engaged') leave(); else caption(L.clips.bye); }));
+      chips.appendChild(chipButton(L.chips.bye, 'bye', function () { whenFree(function () { if (mode === 'engaged') leave(); else caption(L.clips.bye); }); }));
     }
     var a = chipLink(L.chips.go, '../market-board-facade/', null, null);
     a.addEventListener('click', function (e) {
-      if (!clipMode || mode !== 'engaged' || busy) return;
+      if (modified(e)) return;
+      if (!clipMode || mode !== 'engaged' || busy) { clearNav(); return; }   // a plain link, and the last click wins
       e.preventDefault();
-      var href = a.href, gone = false;
-      var go = function () { if (!gone) { gone = true; window.location.href = href; } };
-      leave(go);
-      setTimeout(go, 4500);
+      var href = a.href;
+      clearNav(); navigating = true;
+      leave(function () { navigate(href); });
+      navTimers.push(setTimeout(function () { navigate(href); }, 4500));
     });
     chips.appendChild(a);
     nameEl.textContent = L.name;
   }
+  /* Leaving the page. One navigation at a time: a later request clears the timers of an
+     earlier one, and the sequence state is reset first so that a page restored from the
+     back/forward cache (the Back button) finds her free, not frozen mid-sentence. */
+  var navTimers = [], navigating = false;
+  function clearNav() { navTimers.forEach(clearTimeout); navTimers = []; navigating = false; }
+  function navigate(href) {
+    clearNav();
+    busy = false; clearTimeout(quietTimer); clearTimeout(idleTimer);
+    window.location.href = href;
+  }
+  function resetAfterReturn() {
+    clearNav();
+    busy = false; mode = 'rest'; pendingOrder = null;
+    clearTimeout(holdTimer); clearTimeout(talkTimer); clearTimeout(idleTimer); clearTimeout(quietTimer); clearTimeout(leaveTimer);
+    if (typing) { clearInterval(typing); typing = null; }
+    talking = false; figure.classList.remove('talking');
+    Object.keys(videos).forEach(function (k) { var v = videos[k]; v.classList.remove('on'); try { v.pause(); } catch (e) { /* ignore */ } });
+    if (anim) { anim.cancel = true; anim = null; } pending = null;
+    goTo('base', 500, EASE.inOut);
+    renderChips();
+    caption(clipMode ? LINES[lang].hint : pick(LINES[lang].greet));
+    scheduleIdle();
+  }
+  window.addEventListener('pageshow', function (e) { if (e.persisted) resetAfterReturn(); });
   /* A board: "yes, understood", then the page changes while she is still looking at you.
      The acknowledgement clips run about eight seconds with the words in the first four, so
      the visitor is walked over once she has answered, not when the clip ends. */
   function goWithClip(href) {
     touch();
-    var gone = false;
-    var go = function () { if (!gone) { gone = true; window.location.href = href; } };
-    if (!clipMode) { say(LINES[lang].clips.ack, 'point'); setTimeout(go, 1400); return; }
+    if (!clipMode) {
+      if (navigating) return;
+      clearNav(); navigating = true;
+      say(LINES[lang].clips.ack, 'point');
+      navTimers.push(setTimeout(function () { navigate(href); }, 1400));
+      return;
+    }
     if (busy) return;
     busy = true; clearTimeout(holdTimer); clearTimeout(idleTimer); clearTimeout(quietTimer);
+    clearNav(); navigating = true;
     engage(function () {
       caption(LINES[lang].clips.ack);
-      playClip(pickVariant('ack'), function () { go(); });
-      setTimeout(go, 4800);
+      playClip(pickVariant('ack'), function () { navigate(href); },
+        function () { navTimers.push(setTimeout(function () { navigate(href); }, 4300)); });   // from the moment the clip plays
     });
-    setTimeout(go, 7000);
+    navTimers.push(setTimeout(function () { navigate(href); }, 9500));   // whatever happens
   }
   /* An order for FixC. The project lives on claude.ai and has no door of its own, so she
      takes the order in the clip (a "request" clip when one is prepared, else an
      acknowledgement), the instruction is copied to the clipboard while the click still
-     counts as a gesture, and a button then opens the project for the visitor to paste it. */
+     counts as a gesture, and a chip then opens the project for the visitor to paste it.
+     The chip is a button until the project's address is known (asked once, kept in this
+     browser) and a plain link afterwards, so no popup is ever opened from script. */
   var FIXC_URL_KEY = 'fixc.project.url';
-  function fixcUrl() { try { return localStorage.getItem(FIXC_URL_KEY) || ''; } catch (e) { return ''; } }
+  var fixcUrlMem = '';
+  var pendingOrder = null;        // { kind, copied: { ok } } while an order is on offer
+  function fixcUrl() {
+    if (fixcUrlMem) return fixcUrlMem;
+    try { return localStorage.getItem(FIXC_URL_KEY) || ''; } catch (e) { return ''; }
+  }
   function setFixcUrl(force) {
     var url = fixcUrl();
     if (url && !force) return url;
-    var v = window.prompt(LINES[lang].fixc.askUrl, url || 'https://claude.ai/project/');
+    var v = window.prompt(LINES[lang].fixc.askUrl, url || '');
     if (v === null) return url;
     v = v.trim();
-    if (!/^https:\/\/claude\.ai\//.test(v)) return url;
-    try { localStorage.setItem(FIXC_URL_KEY, v); } catch (e) { /* ignore */ }
-    var open = chips.querySelector('a.open');
-    if (open) open.href = v;
+    if (v && !/^https?:\/\//i.test(v)) v = 'https://' + v;
+    if (!/^https:\/\/claude\.ai\/[^\s?#]*[A-Za-z0-9]/.test(v) || /^https:\/\/claude\.ai\/(project|chat)s?\/?$/.test(v)) {
+      if (!busy) caption(LINES[lang].fixc.badUrl);
+      return url;
+    }
+    fixcUrlMem = v;
+    try { localStorage.setItem(FIXC_URL_KEY, v); } catch (e) { /* kept in memory for this visit */ }
     return v;
   }
   function copyText(text) {
+    var status = { ok: false };
     try {
-      if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).catch(function () { /* the caption shows the words anyway */ }); return true; }
+      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(function () { status.ok = true; }).catch(function () { /* the caption shows the words anyway */ });
     } catch (e) { /* ignore */ }
-    return false;
+    return status;
   }
-  function offerOpen(text, copied) {
-    var L = LINES[lang];
-    caption((copied ? L.fixc.copied : L.fixc.nocopy).replace('%s', text));
-    var old = chips.querySelector('a.open');
-    if (old) old.remove();
-    var a = chipLink(L.chips.open, fixcUrl() || '#', 'open', null);
-    a.target = '_blank'; a.rel = 'noopener';
-    a.addEventListener('click', function (e) {
-      touch(); copyText(text);
-      if (!fixcUrl()) {
-        e.preventDefault();
+  function openChip() {
+    var L = LINES[lang], url = fixcUrl(), text = pendingOrder ? L.fixc[pendingOrder.kind] : '';
+    var el;
+    if (url) {
+      el = chipLink(L.chips.open, url, 'open', null);
+      el.target = '_blank'; el.rel = 'noopener';
+      el.addEventListener('click', function () { touch(); if (text) copyText(text); });
+    } else {
+      el = chipButton(L.chips.open, 'open', function () {
+        touch(); if (text) copyText(text);
         var u = setFixcUrl(false);
-        if (u) window.open(u, '_blank', 'noopener');
-      }
-    });
-    // right after the FixC chips
-    var anchor = chips.querySelector('button.minor');
-    if (anchor && anchor.parentNode === chips) chips.insertBefore(a, anchor); else chips.appendChild(a);
+        if (u) { offerOpen({ quiet: true }); caption(L.fixc.saved); }
+      });
+    }
+    el.title = L.chips.openTitle; el.setAttribute('aria-label', L.chips.open + ' (' + L.chips.openTitle + ')');
+    return el;
+  }
+  /* Put (or refresh) the open chip after the FixC chips and, unless quiet, say what happened. */
+  function offerOpen(opts) {
+    opts = opts || {};
+    var L = LINES[lang];
+    var old = chips.querySelector('.open');
+    if (old) old.remove();
+    if (!pendingOrder) return;
+    chips.insertBefore(openChip(), chips.querySelector('button.minor'));
+    if (opts.quiet) return;
+    var text = L.fixc[pendingOrder.kind];
+    var line = (pendingOrder.copied.ok ? L.fixc.copied : L.fixc.nocopy).replace('%s', text);
+    if (opts.speak) say(line, 'listen'); else caption(line);
   }
   function requestFixC(kind) {
     if (busy) return;
     var L = LINES[lang], text = L.fixc[kind];
     touch();
-    var copied = copyText(text);
-    var show = function () { offerOpen(text, copied); };
-    if (!clipMode) { say(L.clips.ack, 'listen'); setTimeout(show, 1600); return; }
+    pendingOrder = { kind: kind, copied: copyText(text) };
+    if (!clipMode) { offerOpen({ speak: true }); return; }
     busy = true; clearTimeout(holdTimer); clearTimeout(idleTimer);
+    var finished = false, safety = null;
+    var done = function () {
+      if (finished) return; finished = true; clearTimeout(safety);
+      busy = false; touch(); queueNext(); scheduleIdle(); offerOpen();
+    };
     engage(function () {
-      caption(L.clips.request);
       var name = variants('request').length ? pickVariant('request') : pickVariant('ack');
-      playClip(name, function () {
-        goTo('mid', 600, EASE.inOut, function () { busy = false; touch(); queueNext(); scheduleIdle(); show(); });
-      });
+      caption(CLIPS[name] && CLIPS[name].kind === 'request' ? L.clips.request : L.clips.ack);
+      playClip(name, function () { goTo('mid', 600, EASE.inOut, done); });
     });
+    safety = setTimeout(done, 14000);   // a clip that stalls must not keep the order from the visitor
   }
   function setLang(next) {
     lang = LINES[next] ? next : 'en';
@@ -533,7 +610,9 @@
       b.setAttribute('aria-pressed', String(b.getAttribute('data-lang') === lang));
     });
     renderChips();
-    if (clipMode) { if (!busy) caption(mode === 'engaged' ? pick(LINES[lang].react) : LINES[lang].hint); }
+    if (busy) return;
+    if (pendingOrder) { offerOpen({ speak: !clipMode }); return; }
+    if (clipMode) caption(mode === 'engaged' ? pick(LINES[lang].react) : LINES[lang].hint);
     else say(pick(LINES[lang].greet));
   }
   Array.prototype.forEach.call(document.querySelectorAll('.nameplate button'), function (b) {
@@ -623,7 +702,7 @@
   function warmClips() { queueNext(); }
   /* Morph into the clip's first frame, play it over the canvas, hand the last frame back to
      the canvas. `then(ok)` runs at the end; ok is false when the clip could not play. */
-  function playClip(name, then) {
+  function playClip(name, then, onStart) {
     var v = videos[name];
     if (!clipMode || !v || !has(name + '-in') || !has(name + '-out')) { if (then) then(false); return; }
     if (CLIPS[name]) lastPlayed[CLIPS[name].kind] = name;
@@ -637,7 +716,7 @@
         try { v.pause(); } catch (e) { /* ignore */ }
         if (then) then(ok);
       };
-      var onPlaying = function () { v.classList.add('on'); };
+      var onPlaying = function () { v.classList.add('on'); if (onStart) { var f = onStart; onStart = null; f(); } };
       var onEnded = function () { finish(true); };
       var onError = function () { finish(false); };
       v.addEventListener('playing', onPlaying); v.addEventListener('ended', onEnded); v.addEventListener('error', onError);
@@ -657,8 +736,15 @@
     });
   }
   function caption(text) {
+    sayCurrent++;
     if (typing) { clearInterval(typing); typing = null; }
     bubbleText.textContent = text;
+  }
+  function typeCaption(text) {
+    sayCurrent++;
+    if (typing) { clearInterval(typing); typing = null; }
+    var i = 0; bubbleText.textContent = '';
+    typing = setInterval(function () { i++; bubbleText.textContent = text.slice(0, i); if (i >= text.length) { clearInterval(typing); typing = null; } }, 22);
   }
   var lastTouch = now();
   function touch() {
@@ -678,7 +764,7 @@
     caption(LINES[lang].clips.greet);
     playClip(pickVariant('greet'), function (ok) {
       if (!ok) { busy = false; wave(); say(pick(LINES[lang].greet), has('wave') ? 'wave' : null); return; }
-      goTo('mid', 600, EASE.inOut, function () { busy = false; mode = 'engaged'; warmClips(); touch(); scheduleIdle(); });
+      goTo('mid', 600, EASE.inOut, function () { busy = false; mode = 'engaged'; warmClips(); touch(); scheduleIdle(); typeCaption(pick(LINES[lang].greet)); });
     });
   }
   /* A question: "yes, understood", then she turns to the screen while the answer appears. */
@@ -692,8 +778,7 @@
       playClip(pickVariant('ack'), function (ok) {
         if (!ok) { busy = false; say(text); return; }
         // the answer types while she looks it up
-        var i = 0; bubbleText.textContent = '';
-        typing = setInterval(function () { i++; bubbleText.textContent = text.slice(0, i); if (i >= text.length) { clearInterval(typing); typing = null; } }, 22);
+        typeCaption(text);
         playClip(work, function () {
           goTo('mid', 650, EASE.inOut, function () { busy = false; touch(); queueNext(); scheduleIdle(); });
         });
