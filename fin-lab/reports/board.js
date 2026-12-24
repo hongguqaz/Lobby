@@ -417,7 +417,7 @@
     });
     parts.push(text.slice(pos));
     text = escapeHtml(parts.join(''));
-    text = text.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, function (_, pre, url) {
+    text = text.replace(/(^|[\s(])(https?:\/\/[^\s<)\u0000\u0001]+)/g, function (_, pre, url) {          // \u0000 and \u0001 stand for code and links
       return pre + '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + url + '</a>';
     });
     text = text.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/__([^_\n]+)__/g, '<strong>$1</strong>');
@@ -524,7 +524,7 @@
     while (k < items.length && items[k].indent >= indent) {
       if (items[k].indent > indent) {
         var sub = renderListSpan(items, k, items[k].indent);
-        html = html.replace(/<\/li>$/, sub.html + '</li>');
+        html = html.slice(0, -'</li>'.length) + sub.html + '</li>';          // the inner list as it is: "$" means nothing here
         k = sub.next;
         continue;
       }

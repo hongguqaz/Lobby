@@ -196,6 +196,18 @@ test('renderMarkdown: escapes HTML and drops dangerous URLs', () => {
   assert.ok(!html.includes('<img src=x'));
 });
 
+test('renderMarkdown: a bare address ends where a link or a piece of code begins', () => {
+  const bare = '<a href="https://example.com/" target="_blank" rel="noopener noreferrer">https://example.com/</a>';
+  assert.equal(B.renderMarkdown('https://example.com/[more](x y)'), `<p>${bare}<a href="x y" data-href="x y">more</a></p>`);
+  assert.equal(B.renderMarkdown('https://example.com/![more](x y)'), `<p>${bare}<img alt="more" data-src="x y"></p>`);
+  assert.equal(B.renderMarkdown('https://example.com/`x y`'), `<p>${bare}<code>x y</code></p>`);
+});
+
+test('renderMarkdown: a list within a list keeps its text as it is, dollar signs included', () => {
+  assert.equal(B.renderMarkdown("- a\n  - US$'000, $$5"), "<ul><li>a<ul><li>US$'000, $$5</li></ul></li></ul>");
+  assert.equal(B.renderMarkdown('- [a](x y)\n  - [b]($`)'), '<ul><li><a href="x y" data-href="x y">a</a><ul><li><a href="$`" data-href="$`">b</a></li></ul></li></ul>');
+});
+
 test('renderMarkdown: link targets may hold spaces and parentheses, as rendering names do', () => {
   const md = '- [(261002) Macro Review (한화투자증권, 최규호)](fin-lab/Fin Docai/Bond&Macro/(261002) Macro Review (한화투자증권, 최규호).html) — 고용 해석이 다름';
   const html = B.renderMarkdown(md);
