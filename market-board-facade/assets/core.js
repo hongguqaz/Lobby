@@ -10,7 +10,7 @@
     { id: 'all', name: '전체', long: true }];
   const BASES = [{ id: 'd', name: '전일' }, { id: 'w', name: '1주' }, { id: 'm', name: '1개월' }, { id: 'ytd', name: '연초' }, { id: 'y', name: '1년' }];
   const STALE = 15;                                    // days: a value older than this does not stand for the day asked for
-  const GAP = 36;                                      // days: a line is drawn across holidays, not across a break in the series
+  const GAP = 31;                                      // days: a line is drawn across holidays, not across a break in the series
   const DAY = 86400000;
   const CONTRACT = '월물';                               // what changes in a futures price, as against the benchmark bond of a yield
 
@@ -85,9 +85,9 @@
   /** The usual move from one day to the next: the standard deviation of those of the year before the last one.  Null for a series too short or never moving. */
   function usual(s, days) {
     const moves = [], turned = new Set(s.turns ? s.turns[1] : []);
-    let before = null;
-    s.v.forEach((x, i) => { if (has(x)) { if (before !== null && !turned.has(days[i])) moves.push(change(s, before, x)); before = x; } });
-    const known = moves.slice(0, -1).filter(has).slice(-250);
+    let before = null, at = '';
+    s.v.forEach((x, i) => { if (has(x)) { if (before !== null && !turned.has(days[i])) moves.push(change(s, before, x)); before = x; at = days[i]; } });
+    const known = (turned.has(at) ? moves : moves.slice(0, -1)).filter(has).slice(-250);          // on a day of a new bond its move is out already
     if (known.length < 60) return null;
     const mean = known.reduce((a, b) => a + b, 0) / known.length;
     const sd = Math.sqrt(known.reduce((a, b) => a + (b - mean) * (b - mean), 0) / (known.length - 1));
@@ -108,11 +108,12 @@
     const from = { d: last ? valueAt(s.v, days, last - 1, GAP) : -1, w: at(daysBefore(day, 7)), m: at(monthsBefore(day, 1)), ytd: at(`${+day.slice(0, 4) - 1}-12-31`), y: at(monthsBefore(day, 12)) };
     const changes = {}, times = {}, turned = {};
     Object.keys(from).forEach((k) => {
-      turned[k] = from[k] >= 0 && (contract || k === 'd' || k === 'w' || k === 'm') && turns.some((t) => t > days[from[k]] && t <= day);          // half a year has one in it anyway
+      turned[k] = from[k] >= 0 && turns.some((t) => t > days[from[k]] && t <= day);
       changes[k] = from[k] < 0 || (contract && turned[k]) ? null : change(s, s.v[from[k]], value);
       times[k] = sd && has(changes[k]) && !turned[k] ? changes[k] / (sd * Math.sqrt(s.v.slice(from[k] + 1, last + 1).filter(has).length)) : null;
     });
-    const start = Math.max(0, indexAt(days, monthsBefore(day, 12))), year = s.v.slice(start, last + 1).filter(has), one = !contract || !turns.some((t) => t > days[start]);
+    const start = indexAt(days, daysBefore(day, 364)), year = s.v.slice(Math.max(0, start), last + 1).filter(has);
+    const one = start >= 0 && !(contract && turns.some((t) => t > days[start]));          // the days on the board reach back a whole year, and it is one contract
     const out = { day, value, last, changes, times, turned, step: has(changes.d) ? value - s.v[from.d] : null, low: one ? Math.min(...year) : null, high: one ? Math.max(...year) : null };
     if (s.flow) {                                      // net purchases and the like: what came together since each of those days
       const since = (d) => s.v.slice(indexAt(days, d) + 1, last + 1).filter(has).reduce((a, b) => a + b, 0);

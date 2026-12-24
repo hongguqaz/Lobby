@@ -251,23 +251,31 @@
   /** The change since the day before ('d'), a week ago ('w') ...; with a star where the benchmark bond changed in between. */
   const moved = (id, k, unit) => {
     const r = state.readings[id], m = B.signed(r.changes[k], B.moveDecimals(series(id))), star = r.turned[k];
-    return el('span', { class: m.tone, title: star ? remark([id], [k]).join(' ') : null, text: m.text + (m.tone === 'none' || !unit ? '' : B.moveUnit(series(id))) }, star && m.tone !== 'none' && el('i', { class: 'star', text: '*' }));
+    return el('span', { class: m.tone, title: star ? remark([id], { [k]: '' }).map((r) => r[0]).join(' ') : null, text: m.text + (m.tone === 'none' || !unit ? '' : B.moveUnit(series(id))) }, star && m.tone !== 'none' && el('i', { class: 'star', text: '*' }));
   };
-  /** What has to be said below a table about the changes in it: which of them reach across a new bond or a new contract. */
-  function remark(ids, keys) {
-    const last = { 지표물: new Set(), 근월물: new Set(), 월물: new Set() }, mixed = '이 끼어 있어, 시장 움직임이 아닌 몫이 섞여 있습니다.';
-    ids.forEach((id) => { if (keys.some((k) => state.readings[id].turned[k])) { const [kind, turns] = series(id).turns; last[kind].add(turns[turns.length - 1]); } });
-    const line = (kind, before, after) => last[kind].size && `${before}(${[...last[kind]].sort().map(B.shortDay).join(', ')})${after}`;
-    return [line('지표물', '* 지표물이 새 채권으로 바뀐 날', mixed), line('근월물', '* 원유·금은 최근월물이 바뀐 날', mixed),
-      line('월물', '주가지수·국채선물은 월물이 바뀐 날', '을 건너서는 비교하지 않습니다(–).')].filter(Boolean);
+  /** What has to be said below a table about the changes in it: which of them reach across a new bond or a new contract, and, in the first days
+      of a year, that a market still in the old one tells of all of it.  `rooms`: the changes shown, each with the room its column needs ('' for
+      none).  A line needs as much as the first of its columns: it goes where they go. */
+  function remark(ids, rooms) {
+    const last = { 지표물: new Set(), 근월물: new Set(), 월물: new Set() }, room = { 지표물: [], 근월물: [], 월물: [] }, mixed = '이 끼어 있어, 시장 움직임이 아닌 몫이 섞여 있습니다.';
+    ids.forEach((id) => Object.keys(rooms).forEach((k) => {
+      if (!state.readings[id].turned[k]) return;
+      const [kind, turns] = series(id).turns;
+      last[kind].add(turns[turns.length - 1]); room[kind].push(rooms[k]);
+    }));
+    const line = (kind, before, after) => last[kind].size && [`${before}(${[...last[kind]].sort().map(B.shortDay).join(', ')})${after}`, room[kind].sort()[0]];
+    return [line('지표물', '* 지표물이 새 채권으로 바뀐 날', mixed), line('근월물', '* 원유·금은 월물이 바뀐 날', mixed),
+      line('월물', '주가지수·국채선물은 월물이 바뀐 날', '을 건너서는 비교하지 않습니다(–).'),
+      has(rooms.ytd) && ids.some((id) => state.readings[id].day && state.readings[id].day.slice(0, 4) < state.board.end.slice(0, 4)) && ['기준일이 지난해인 자료의 연초대비는 지난해 한 해의 변화입니다.', rooms.ytd]].filter(Boolean);
   }
-  const remarks = (ids, keys) => remark(ids, keys).map((text) => el('p', { class: 'key-line', text }));
+  const remarks = (ids, rooms) => remark(ids, rooms).map(([text, room]) => el('p', { class: `key-line ${room}`.trim(), text }));
   const plain = (id, x) => { const m = B.signed(x, series(id).dec); return el('span', { class: m.tone, text: m.text }); };          // in the unit of the series
   const value = (id) => { const s = series(id), r = state.readings[id]; return B.number(r.value, s.dec); };
   const nameButton = (id, label) => el('button', { type: 'button', class: 'name', title: series(id).name, onclick: () => detail(id), text: label });
   /** Late by its own timetable, or simply more than a long weekend behind the board: old news, which gets no colour and enters no ranking. */
   const old = (id) => !!series(id).late || state.readings[id].day < B.daysBefore(state.board.end, PAST);
-  const lateMark = (id) => series(id).late && el('span', { class: 'late', title: series(id).late, text: '지연' });
+  const lateMark = (id) => series(id).late && el('span', { class: 'late', title: series(id).late, text: series(id).late.startsWith('제공이 끝남') ? '종료' : '지연' });
+  const dayOf = (day) => (day < B.daysBefore(state.board.end, 180) ? B.longDay(day) : B.shortDay(day));          // the year only where it could be mistaken
 
   function card(block, measure, ...content) {
     const sub = [block.sub, measure].filter(Boolean).join(' · ');
@@ -351,14 +359,16 @@
       const half = textWidth(t.text, 11) / 2;
       svg.append(draw('text', { class: 'tick', x: Math.min(Math.max(x(t.i), half), width - half), y: height - 5, 'text-anchor': 'middle', text: t.text }));
     });
-    (o.marks || []).forEach(([day, name]) => {
+    const words = (o.marks || []).map(([day, name]) => {
       const i = B.indexAt(o.days, day);
-      if (i < 1) return;
+      if (i < 1) return null;
       const end = x(i) + 6 + textWidth(name, 11) > width - right;
-      svg.append(draw('line', { class: 'axis', x1: Math.round(x(i)) + 0.5, x2: Math.round(x(i)) + 0.5, y1: top, y2: floor }), draw('text', { class: 'tick', x: x(i) + (end ? -6 : 6), y: top + 9, 'text-anchor': end ? 'end' : 'start', text: name }));
+      svg.append(draw('line', { class: 'axis', x1: Math.round(x(i)) + 0.5, x2: Math.round(x(i)) + 0.5, y1: top, y2: floor }));
+      return draw('text', { class: 'tick over', x: x(i) + (end ? -6 : 6), y: top + 9, 'text-anchor': end ? 'end' : 'start', text: name });
     });
     if (o.bars) ['up', 'down'].forEach((way) => svg.append(draw('path', { class: `column ${way}`, d: bars(o.lines[0].v, way === 'up' ? 1 : -1, x, y, step) })));
     else o.lines.forEach((l) => svg.append(draw('path', { class: `line ${l.cls}`, 'data-line': l.name, d: B.path(l.v, o.days, x, y, l.steps, (o.marks || []).map((m) => m[0])) })));
+    svg.append(...words.filter(Boolean));          // legible where a line runs through them
 
     if (o.dotted) o.lines.forEach((l) => l.v.forEach((k, i) => { if (has(k)) svg.append(draw('circle', { class: `dot small ${l.cls}`, 'data-line': l.name, cx: x(i), cy: y(k), r: 3 })); }));          // each tenor is a price of its own
 
@@ -458,10 +468,10 @@
         ticks: (room) => B.dayTicks(days, room, 48), title: (i) => (weekly ? `${B.longDay(days[i])}로 끝난 주` : B.fullDay(days[i])),
         show: (k, l) => B.number(k, l.dec), label: `${block.title}. 마지막 값: ${drawn.map((l) => `${l.name} ${l.last}`).join(', ')}` });
     };
-    const rows = () => {
-      const { days, values } = content(), out = [];
+    const rows = () => {                               // here too it must be said what the numbers are: the legend is hidden with the chart
+      const { days, values, weekly } = content(), out = [], first = weekly ? '한 주의 끝날' : '날짜', what = block.bars && weekly ? ' (한 주의 합)' : '';
       for (let i = days.length - 1; i >= 0; i--) if (values.some((v) => has(v[i]))) out.push([B.longDay(days[i]), ...values.map((v, k) => B.number(v[i], dec(ids[k])))]);
-      return grid(['날짜', ...block.lines.map((l) => l[1])], out);
+      return grid([block.rebase && days.length ? `${first} (${B.longDay(days[0])} = 100)` : first, ...block.lines.map((l) => l[1] + what)], out);
     };
     return figure(block, block.rebase ? '' : unit, picture, rows);
   }
@@ -475,23 +485,23 @@
       const points = chosen()[1], day = points.map((p) => state.readings[p[1]].day).sort().pop() || state.board.end;
       const month = B.monthsBefore(day, 1), year = B.monthsBefore(day, 12);
       return { names: points.map((p) => p[0]), sets: [
-        { name: `1년 전(${B.longDay(year)})`, cls: 'past-2', v: points.map((p) => at(p[1], year)) },
-        { name: `1개월 전(${B.shortDay(month)})`, cls: 'past-1', v: points.map((p) => at(p[1], month)) },
+        { name: `1년 전(${B.longDay(year)})`, since: 'y', cls: 'past-2', v: points.map((p) => at(p[1], year)) },
+        { name: `1개월 전(${B.shortDay(month)})`, since: 'm', cls: 'past-1', v: points.map((p) => at(p[1], month)) },
         { name: B.fullDay(day), cls: 'now', v: points.map((p) => at(p[1], day)) }] };
     };
-    const dec = Math.max(...block.choices.flatMap((c) => c[1].map((p) => series(p[1]).dec)));
+    const dec = () => Math.max(...chosen()[1].map((p) => series(p[1]).dec));
     const ranked = (sets) => sets.slice().reverse();          // the lines of the past are drawn first, but named last
-    const since = (k, i, to) => { const s = series(chosen()[1][i][1]); return `이후 ${B.signed(B.change(s, k, to), B.moveDecimals(s)).text}${B.moveUnit(s)}`; };
+    const since = (l, i, to) => { const id = chosen()[1][i][1], s = series(id); return `이후 ${B.signed(B.change(s, l.v[i], to), B.moveDecimals(s)).text}${B.moveUnit(s)}${state.readings[id].turned[l.since] ? ' (새 지표물)' : ''}`; };
     const picture = (host, legend) => {
       const { names, sets } = content(), now = sets[sets.length - 1];
       legendOf(legend, ranked(sets), host);
       return (width, height) => plot(host, { width, height, lines: sets, count: names.length, unnamed: true, dotted: true,
         ticks: (room) => { const step = Math.ceil((names.length * 34) / room); return names.map((text, i) => ({ i, text })).filter((t) => (names.length - 1 - t.i) % step === 0); },
-        title: (i) => names[i], show: (k) => B.number(k, dec),
-        extra: (k, l, i) => (l === now || !has(now.v[i]) ? '' : since(k, i, now.v[i])),
-        label: `${block.title}. ${names.map((n, i) => `${n} ${B.number(now.v[i], dec)}`).join(', ')}` });
+        title: (i) => names[i], show: (k) => B.number(k, dec()),
+        extra: (k, l, i) => (l === now || !has(now.v[i]) ? '' : since(l, i, now.v[i])),
+        label: `${block.title}. ${names.map((n, i) => `${n} ${B.number(now.v[i], dec())}`).join(', ')}` });
     };
-    const rows = () => { const { names, sets } = content(), order = ranked(sets); return grid(['만기', ...order.map((c) => c.name)], names.map((n, i) => [n, ...order.map((c) => B.number(c.v[i], dec))])); };
+    const rows = () => { const { names, sets } = content(), order = ranked(sets); return grid(['만기', ...order.map((c) => c.name)], names.map((n, i) => [n, ...order.map((c) => B.number(c.v[i], dec()))])); };
     const box = figure(block, unitOf(block.choices.flatMap((c) => c[1].map((p) => p[1]))), picture, rows);
     if (block.choices.length > 1) {
       box.firstChild.after(el('fieldset', { class: 'choice small' }, el('legend', { class: 'sr-only', text: '시장' }), block.choices.map((c, i) => el('label', null,
@@ -507,11 +517,11 @@
       const n = items.length, row = el('div', { class: 'row' }, items.map((item) => tile(item, day)));
       row.style.setProperty('--across', n <= 7 ? n : [6, 5, 7, 4].find((k) => n % k === 0) || 6);         // full rows
       return [el('h2', null, name, el('small', { text: day ? B.fullDay(day).slice(5) : '' })), row];
-    }));
+    }), remarks(block.groups.flatMap((g) => g[1].map((i) => i[0])), { d: '' }));
   }
   function tile([id, label], usual) {
     const s = series(id), r = state.readings[id];
-    return el('button', { type: 'button', class: 'tile', title: s.name, onclick: () => detail(id) },
+    return el('button', { type: 'button', class: old(id) ? 'tile old' : 'tile', title: s.name, onclick: () => detail(id) },
       el('span', { class: 'tile-name', text: label }),
       el('span', { class: 'tile-value', text: value(id) }, s.unit && el('small', { text: s.unit })),
       el('span', { class: 'tile-move' }, s.flow ? plain(id, r.sums.w) : moved(id, 'd', true), s.flow ? el('small', { text: '1주 합' }) : s.move === 'pct' && has(r.step) && el('small', { text: B.signed(r.step, s.dec).text })),
@@ -532,7 +542,7 @@
     const ids = block.groups.flatMap((g) => g[1].map((i) => i[0])), price = block.wide && ids.some((id) => series(id).move === 'pct');
     const far = (k) => (id) => moved(id, k, series(id).move === 'pct'), ten = (k) => (id) => B.number((series(id).ten || [])[k], series(id).dec), sum = (k) => (id) => plain(id, state.readings[id].sums[k]);
     const size = (id) => { const x = B.signed(series(id).moved ? series(id).moved[1] : null, 0); return el('span', { class: x.tone, text: x.text }); };
-    const place = (id) => { const s = series(id), dot = el('i'); dot.style.left = `${s.rank}%`; return el('span', { class: 'times', title: `지난 10년의 날 가운데 ${s.rank}%가 지금보다 낮았습니다.` }, el('span', { class: 'band', 'aria-hidden': 'true' }, dot), `${s.rank}%`); };
+    const place = (id) => { const s = series(id), dot = el('i'); dot.style.left = `${s.rank}%`; return el('span', { class: 'times', title: `최근 10년 가운데 아래에서 ${s.rank}%입니다.` }, el('span', { class: 'band', 'aria-hidden': 'true' }, dot), `${s.rank}%`); };
     const day = (id) => (price && series(id).move === 'pct' ? [el('span', { class: 'room-5' }, plain(id, state.readings[id].step)), el('span', { class: 'no-room-5' }, far('d')(id))] : far('d')(id));          // of a price, or in per cent
     const columns = {
       policy: [['현재', '', value], ['마지막 변경', '', (id) => (series(id).moved ? B.longDay(series(id).moved[0]) : '–')], ['폭(bp)', '', size], ['연초대비', 'room-1', far('ytd')], ['1년', 'room-2', far('y')]],
@@ -540,13 +550,13 @@
       flow: [['당일', '', (id) => plain(id, state.readings[id].value)], ['1주 합', '', sum('w')], ['1개월 합', 'room-1', sum('m')], ['연초부터', '', sum('ytd')], ['1년 합', 'room-2', sum('y')]],
       quote: [['현재', '', value], ['전일대비', '', day], ...(price ? [['등락률', 'room-5', (id) => (series(id).move === 'pct' ? far('d')(id) : '')]] : []), ['1주', 'room-3', far('w')], ['1개월', 'room-2', far('m')], ['연초대비', '', far('ytd')],
         ...(block.wide ? [['1년', 'room-5', far('y')]] : []), ['52주 범위', 'room-4', band]],
-    }[block.kind || 'quote'].concat([['기준일', 'day', (id) => [lateMark(id), state.readings[id].day ? B.shortDay(state.readings[id].day) : B.longDay(series(id).last)]]]);
-    const row = ([id, label]) => el('tr', null, el('th', { scope: 'row' }, nameButton(id, label)), columns.map(([, room, cell], i) => el('td', { class: `num ${i ? '' : 'strong '}${room}` }, cell(id))));
+    }[block.kind || 'quote'].concat([['기준일', 'day', (id) => [lateMark(id), dayOf(state.readings[id].day || series(id).last)]]]);
+    const row = ([id, label]) => el('tr', { class: old(id) ? 'old' : null }, el('th', { scope: 'row' }, nameButton(id, label)), columns.map(([, room, cell], i) => el('td', { class: `num ${i ? '' : 'strong '}${room}` }, cell(id))));
     const all = unitOf(ids);
     return card(block, all, el('div', { class: 'scroll', tabindex: '0' }, el('table', { class: 'sheet' },
       el('thead', null, el('tr', null, el('th', { scope: 'col' }), columns.map(([head, room]) => el('th', { scope: 'col', class: `num ${room === 'day' ? '' : room}`, text: head })))),
       block.groups.map(([name, items]) => { const unit = all ? '' : unitOf(items.map((i) => i[0])); return el('tbody', null, name && el('tr', { class: 'group' }, el('th', { colspan: columns.length + 1, scope: 'colgroup' }, name, unit && el('small', { text: unit }))), items.map(row)); }))),
-      block.kind ? null : remarks(ids, ['d', 'w', 'm', 'ytd', 'y']));
+      remarks(ids, { policy: { ytd: 'room-1' }, rank: {}, flow: { ytd: '' } }[block.kind] || Object.assign({ d: '', w: 'room-3', m: 'room-2', ytd: '' }, block.wide && { y: 'room-5' })));
   }
   function band(id) {
     const s = series(id), r = state.readings[id];
@@ -568,13 +578,13 @@
     };
     const row = ([name, list]) => {
       const mine = list.filter(Boolean), late = mine.find((id) => series(id).late), days = mine.map((id) => state.readings[id].day).filter(Boolean).sort();
-      const day = () => [late && lateMark(late), days.length ? B.shortDay(days[days.length - 1]) : '–'];
+      const day = () => [late && lateMark(late), days.length ? dayOf(days[days.length - 1]) : '–'];
       return el('tr', null, el('th', { scope: 'row' }, name, !unit && el('small', { text: unitOf(mine) }), el('small', { class: 'no-room-3' }, day())), list.map(cell), el('td', { class: 'num day room-3' }, day()));
     };
     return card(block, `${unit ? `${unit}, ` : ''}아래는 ${since} 대비 변화${unit ? `(${B.moveUnit(series(ids[0]))})` : ''}`, el('div', { class: 'scroll', tabindex: '0' }, el('table', { class: 'matrix' },
       el('thead', null, el('tr', null, el('th', { scope: 'col' }), block.cols.map((c) => el('th', { scope: 'col', class: 'num', text: c })), el('th', { scope: 'col', class: 'num room-3', text: '기준일' }))),
       el('tbody', null, block.rows.map(row)))),
-      el('p', { class: 'key-line' }, '바탕색: 그 기간의 평소 변동보다', [1, 2, 3].map((k) => el('span', null, el('i', { class: `tint-up-${k}` }), el('i', { class: `tint-down-${k}` }), `${k}배 이상`))), remarks(ids, [base().id]));
+      el('p', { class: 'key-line' }, '바탕색: 그 기간의 평소 변동보다', [1, 2, 3].map((k) => el('span', null, el('i', { class: `tint-up-${k}` }), el('i', { class: `tint-down-${k}` }), `${k}배 이상`))), remarks(ids, { [base().id]: '' }));
   }
 
   /** What moved most on its last day, measured in its own usual daily move: at most `each` of a group, so that one market does not fill the
@@ -584,7 +594,7 @@
     const found = block.groups.flatMap(([, items]) => items.filter(([id]) => fresh(id)).map(([id, label]) => ({ id, label, times: state.readings[id].times.d })).filter((f) => f.times)
       .sort((a, b) => far(b) - far(a)).slice(0, block.each)).sort((a, b) => far(b) - far(a)).slice(0, block.most);
     const most = Math.max(2, ...found.map(far)), all = block.groups.flatMap((g) => g[1]);
-    const peaks = (end, way) => all.filter(([id]) => { const r = state.readings[id]; return fresh(id) && has(r.low) && r.value === r[end] && r.changes.d * way > 0; }).map(([id, label]) => el('span', null, nameButton(id, label)));
+    const peaks = (end, way) => all.filter(([id]) => { const r = state.readings[id]; return fresh(id) && !r.turned.d && has(r.low) && r.value === r[end] && r.changes.d * way > 0; }).map(([id, label]) => el('span', null, nameButton(id, label)));
     const line = (name, list) => list.length > 0 && el('p', { class: 'key-line' }, el('b', { text: name }), list);
     const extra = [found.length && far(found[0]) < 2 ? el('p', { class: 'key-line', text: '평소의 2배를 넘은 움직임은 없습니다.' }) : null, line('52주 최고', peaks('high', 1)), line('52주 최저', peaks('low', -1))];
     return card(block, '', el('div', { class: 'scroll', tabindex: '0' }, grid(['', '현재', '전일대비', '평소의 몇 배', '기준일'], found.map((f) => {
@@ -602,12 +612,12 @@
     behind.forEach((id) => { const { source, last, late } = series(id), key = [source, last, late].join(); (together[key] = together[key] || []).push(id); });
     return card(block, '',
       el('p', { class: 'facts' }, `마지막 점검 ${s.checked ? B.fullDay(s.checked) : '없음'}: `, Object.entries(s.counts).map(count).join(' · ')),
-      behind.length ? el('p', { class: 'key-line names' }, el('b', { text: `늦은 자료 ${behind.length}개` }), Object.values(together).map((ids) => el('span', null, nameButton(ids[0], series(ids[0]).name), el('span', { text: `${ids.length > 1 ? `외 ${ids.length - 1}개, ` : ''}${B.shortDay(series(ids[0]).last)}까지` }), lateMark(ids[0]))),
-        el('span', { text: "'지연' 표시가 없으면 제공 기관의 공표 일정에 따른 것입니다." })) : '',
+      behind.length ? el('p', { class: 'key-line names' }, el('b', { text: `늦은 자료 ${behind.length}개` }), Object.values(together).map((ids) => el('span', null, nameButton(ids[0], series(ids[0]).name), el('span', { text: `${ids.length > 1 ? `외 ${ids.length - 1}개, ` : ''}${dayOf(series(ids[0]).last)}까지` }), lateMark(ids[0]))),
+        el('span', { text: "표시가 없는 것은 공표 일정이나 휴일 때문이거나, 읽지 못한 지 며칠 안 된 것입니다." })) : '',
       s.odd.length ? el('div', { class: 'scroll', tabindex: '0' }, el('table', { class: 'sheet words' }, el('thead', null, el('tr', null, ['항목', '상태', '내용'].map((h) => el('th', { scope: 'col', text: h })))),
         el('tbody', null, s.odd.map(([, item, what, words]) => el('tr', null, el('th', { scope: 'row', text: item }), el('td', { class: 'state', text: what }), el('td', { text: words })))))) : el('p', { class: 'facts', text: '살펴볼 것이 없습니다.' }),
       el('div', { class: 'scroll', tabindex: '0' }, el('table', { class: 'sheet words' }, el('thead', null, el('tr', null, ['출처', '자료', '이 화면의 계열', '마지막 자료'].map((h, i) => el('th', { scope: 'col', class: ['', 'room-4', 'num room-4', 'num'][i], text: h })))),
-        el('tbody', null, s.sources.map((o) => el('tr', null, el('th', { scope: 'row' }, link(o.home, o.org)), el('td', { class: 'room-4', text: o.db }), el('td', { class: 'num room-4', text: o.series }), el('td', { class: 'num' }, B.shortDay(o.last), o.until && el('small', { text: `${B.longDay(o.until)}까지 제공` }))))))),
+        el('tbody', null, s.sources.map((o) => el('tr', null, el('th', { scope: 'row' }, link(o.home, o.org)), el('td', { class: 'room-4', text: o.db }), el('td', { class: 'num room-4', text: o.series }), el('td', { class: 'num' }, dayOf(o.last), o.until && el('small', { text: `${B.longDay(o.until)}까지 제공` }))))))),
       el('p', { class: 'key-line', text: "지금 값을 받아 오는 곳입니다. 과거 구간에만 쓴 곳까지는 Drive에 있는 엑셀의 '출처일람표' 시트에 있습니다." }));
   }
 
@@ -619,7 +629,7 @@
     const s = series(id), r = state.readings[id], box = $('detail'), host = el('div', { class: 'plot' });
     const fact = (name, words) => words && el('div', null, el('dt', { text: name }), el('dd', null, words));
     const spans = B.BASES.map((b) => el('span', null, s.flow && b.id === 'd' ? '당일' : b.name + (s.flow ? ' 합' : ''), s.flow ? plain(id, b.id === 'd' ? r.value : r.sums[b.id]) : moved(id, b.id, true)));
-    const extreme = ([day, x]) => `${B.number(x, s.dec)} (${B.longDay(day)})`, since = s.broke ? s.broke[0] : s.first, ten = since <= B.monthsBefore(s.last, 120);
+    const extreme = ([day, x]) => `${B.number(x, s.dec)} (${B.longDay(day)})`, since = s.broke ? s.broke[0] : s.first, ten = since <= B.monthsBefore(s.last, 120), whole = s.broke ? `${B.longDay(since)} 이후` : '전체 기간';
     const picture = () => {
       const { days, values, weekly } = windowOf([id]), got = values[0].filter(has);
       return (width) => plot(host, { width, height: 280, lines: [{ name: s.flow && weekly ? '주간 합계' : '', cls: 'c1', v: values[0], steps: !!s.moved }], days, count: days.length, zero: s.flow, bars: s.flow, marks: breaks([id]), ticks: (room) => B.dayTicks(days, room, 48),
@@ -629,13 +639,13 @@
     box.replaceChildren(
       el('div', { class: 'card-head' }, el('div', null, el('h2', { id: 'detail-title', text: s.name }), el('p', { class: 'sub', text: s.source })), el('button', { type: 'button', class: 'quiet', onclick: () => box.close(), text: '닫기' })),
       el('p', { class: 'headline' }, el('b', { text: value(id) }), s.unit && el('small', { text: s.unit }), el('span', { class: 'tile-day' }, r.day ? B.fullDay(r.day) : B.longDay(s.last), lateMark(id))),
-      r.day ? el('p', { class: 'spans' }, spans) : '', ...(s.flow ? [] : remarks([id], B.BASES.map((b) => b.id))),
+      r.day ? el('p', { class: 'spans' }, spans) : '', ...(s.flow ? [] : remarks([id], Object.fromEntries(B.BASES.map((b) => [b.id, ''])))),
       el('fieldset', { class: 'choice small' }, el('legend', { class: 'sr-only', text: '그래프 기간' }), B.RANGES.map((o) => el('label', null,
         el('input', { type: 'radio', name: 'detail-range', value: o.id, checked: o.id === range().id, onchange: () => chooseRange(o.id) }), el('span', { text: o.name })))),
       host,
       el('dl', null, fact('52주 최저 ~ 최고', has(r.low) && `${B.number(r.low, s.dec)} ~ ${B.number(r.high, s.dec)}`), fact(`${ten ? '최근 10년' : `${B.longDay(since)} 이후`} 중 위치`, has(s.rank) && !s.flow && `아래에서 ${s.rank}%`),
         fact('최근 10년 최저 · 중앙값 · 최고', s.ten && !s.flow && s.ten.map((x) => B.number(x, s.dec)).join(' · ')), fact('마지막 변경', s.moved && `${B.longDay(s.moved[0])} ${B.signed(s.moved[1], 0).text}bp`),
-        fact('전체 기간 최고', extreme(s.high)), fact('전체 기간 최저', extreme(s.low)), fact('자료 시작', B.longDay(s.first)), fact('늦어진 이유', s.late), fact('참고', s.note), fact('출처 화면', s.page && link(s.page, '열어 보기'))));
+        fact(`${whole} 최고`, extreme(s.high)), fact(`${whole} 최저`, extreme(s.low)), fact('자료 시작', B.longDay(s.first)), fact('늦어진 이유', s.late), fact('참고', s.note), fact('출처 화면', s.page && link(s.page, '열어 보기'))));
     const opener = document.activeElement, names = opener.closest('.legend'), place = names ? [...names.children].indexOf(opener) : -1;
     box.onclose = () => { if (!opener.isConnected) ((names && names.isConnected && names.children[place]) || $('blocks')).focus({ preventScroll: true }); };          // the names above a chart are made anew with it
     box.showModal();

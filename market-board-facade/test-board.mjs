@@ -69,7 +69,11 @@ test('reading: each comparison is with the last value on or before its day', () 
   const r = B.reading(s, days), n = days.length - 1, back = (d) => n - B.indexAt(days, d);
   assert.deepEqual([r.day, r.value, r.step], ['2026-12-23', n, 1]);
   assert.deepEqual(r.changes, { d: 1, w: 5, m: back('2026-11-23'), ytd: back('2025-12-31'), y: back('2025-12-23') });
-  assert.deepEqual([r.low, r.high], [B.indexAt(days, '2025-12-23'), n]);
+  assert.deepEqual([r.low, r.high], [B.indexAt(days, '2025-12-24'), n]);          // the same weekday 52 weeks before
+  const monday = weekdays('2025-01-01', '2026-04-06');                           // a year before it was a Sunday: the Friday ahead of that is no part of the year
+  assert.equal(B.reading({ ...s, v: monday.map((d, i) => i) }, monday).low, monday.indexOf('2025-04-07'));
+  const ended = B.reading({ ...s, v: days.map((d, i) => (d <= '2026-01-30' ? i : null)) }, days.filter((d) => d >= '2025-03-03'));          // its year begins before the days on the board
+  assert.deepEqual([ended.day, ended.low, ended.high], ['2026-01-30', null, null]);
   v[n] = null; v[n - 1] = null;                                              // it has not arrived yet: the comparisons go with its own last day
   const late = B.reading(s, days);
   assert.deepEqual([late.day, late.changes.d, late.changes.w], ['2026-12-21', 1, 5]);
@@ -95,9 +99,11 @@ test('turned: prices of two contracts are not compared, a new benchmark bond is 
   const v = days.map((d, i) => 100 + (i % 2) + (i >= at ? 50 : 0)), s = { unit: 'bp', move: 'bp', dec: 0, v };
   const future = B.reading({ ...s, turns: ['월물', ['2026-09-16', turn]] }, days), bond = B.reading({ ...s, turns: ['지표물', ['2026-06-10', turn]] }, days);
   assert.deepEqual([future.turned, future.changes.w, future.changes.m, future.changes.y, future.low], [{ d: false, w: false, m: true, ytd: true, y: true }, v[days.length - 1] - v[at], null, null, null]);
-  assert.deepEqual([bond.turned, bond.times.m, bond.low], [{ d: false, w: false, m: true, ytd: false, y: false }, null, 100]);
+  assert.deepEqual([bond.turned, bond.times.m, bond.low], [{ d: false, w: false, m: true, ytd: true, y: true }, null, 100]);
   near(bond.changes.m, v[days.length - 1] - v[B.indexAt(days, '2026-11-23')]);
   near(B.usual({ ...s, turns: ['월물', [turn]] }, days), 1, 0.01);
+  const wild = v.slice(); wild[wild.length - 2] += 9;                              // whether or not the last day is one of these, the move of the day before counts
+  assert.equal(B.usual({ ...s, v: wild, turns: ['지표물', [days[days.length - 1]]] }, days), B.usual({ ...s, v: wild }, days));
   const day = days.slice(0, at + 1), first = B.reading({ ...s, v: v.slice(0, at + 1), turns: ['월물', [turn]] }, day);          // the first day of the new contract
   assert.deepEqual([first.turned.d, first.changes.d, first.step, first.times.d], [true, null, null, null]);
 });
