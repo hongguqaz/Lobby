@@ -17,7 +17,7 @@
    breathes and nods. Lines live in LINES.
 
    The chips under her are grouped: the boards (she says yes and walks you to FixC report
-   or FixC Daily Picks; the price feed is not connected yet, and she says so), orders for
+   or FixC Daily Picks; for prices she points to the Market Board at the gate), orders for
    FixC (she takes the order; the instruction is copied and a button opens the FixC project
    on claude.ai, whose address is asked once and kept in this browser), and the house. */
 (function () {
@@ -28,9 +28,9 @@
       greet: ['Welcome to the Fin Lab. I am Felicia Yasmin Claude, the analyst of the FixC project; Fixy is fine once we are on friendly terms. The weekly and daily reports are on the board.',
               'Good to see you. Felicia, FixC\'s analyst. Today\'s daily and the picked documents are posted; where shall we start?'],
       what: 'This is FixC\'s workroom. The weekly and daily reports I write go to the FixC report board, and the originals each daily singles out to read in full go to FixC Daily Picks. Both boards read the private repository directly, so they ask for a token once.',
-      board: 'The Market Board outside the gate will draw on what we gather here: series, snapshots and summaries, once the database is established.',
+      board: 'The Market Board at the gate shows where the markets closed: rates, credit, swaps, currencies and equities, from the private market database. It reads the repository directly like our boards, with the same token.',
       rooms: 'Across the hall is the Legal Quarter. Maiden Hall is upstairs over the door, the Library is in the tower above us, and the Garden is outside.',
-      prices: 'The price feed is not connected yet; the ticker above is only a placeholder. Once it is live I will read the prices out right here.',
+      prices: 'The closing prices are on the Market Board at the gate, renewed every day. The ticker above is still only a placeholder.',
       react: ['Yes?', 'I am listening.', 'Careful, the coffee is hot.', 'Today\'s daily is on the board.', 'Shall I walk you to the boards?'],
       back: ['Welcome back. What next?', 'Back already? Shall we look at something else?'],
       groups: { boards: 'Boards', fixc: 'For FixC', about: 'The house' },
@@ -54,9 +54,9 @@
       greet: ['핀랩에 오신 것을 환영합니다. FixC 프로젝트의 금융시장 분석을 맡고 있는 펠리시아 야스민 클로드예요. 친해지면 픽시라고 불러 주셔도 돼요. 위클리와 데일리는 게시판에 올려 두었어요.',
               '반갑습니다, 펠리시아예요. 오늘 데일리와 선별 자료는 게시판에 올라가 있어요. 무엇부터 보여 드릴까요?'],
       what: '이 방은 FixC의 작업실이에요. 제가 쓰는 위클리·데일리 보고서는 FixC report 게시판에, 그날 끝까지 읽을 만한 원문 자료는 FixC Daily Picks 게시판에 올라가요. 두 게시판은 비공개 저장소를 바로 읽기 때문에 토큰을 한 번 물어봐요.',
-      board: '정문 밖의 Market Board는 여기서 모은 자료에서 시계열과 요약을 뽑아 보여주게 됩니다. DB가 정립되면 연결합니다.',
+      board: '정문의 Market Board는 금리, 신용, 스왑, 환율, 주식이 어디서 마감했는지 보여 드려요. 비공개 시장 DB를 우리 게시판처럼 바로 읽고, 토큰도 같은 것을 써요.',
       rooms: '복도 건너편은 Legal Quarter, 정문 위층은 Maiden Hall, 우리 위 탑은 Library, 밖은 Garden입니다.',
-      prices: '시장 가격 피드는 아직 연결 전이에요. 위의 티커도 자리만 잡아 둔 상태고요. 연결되면 여기서 바로 읽어 드릴게요.',
+      prices: '마감 가격은 정문의 Market Board에 매일 올라가요. 위의 티커는 아직 자리만 잡아 둔 상태예요.',
       react: ['네?', '듣고 있어요.', '커피 조심하세요, 뜨거워요.', '오늘 데일리는 올려 두었어요.', '게시판으로 안내해 드릴까요?'],
       back: ['다녀오셨어요? 다음은 무엇을 볼까요?', '벌써 돌아오셨네요. 다른 것도 보여 드릴까요?'],
       groups: { boards: '게시판', fixc: 'FixC에게', about: '안내' },

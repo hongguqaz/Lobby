@@ -1,8 +1,8 @@
 # Lobby
 
 The public front of a private house. The landing page shows the house on the lake: the **Market Board
-Facade** is entered by the main gate and is open to everyone; the other rooms are reached through the
-windows of the quarter they belong to, and each asks for a key.
+Facade** is entered by the main gate, whose door is open (its numbers need a token); the other rooms are
+reached through the windows of the quarter they belong to, and each asks for a key.
 
 Every scene has a **photo slot**: a photorealistic image with the right name in `assets/img/` is
 used automatically; until then a drawn SVG scene stands in. The images are generated with the OpenAI
@@ -17,7 +17,7 @@ page crossfades between so she blinks, turns to you, talks, waves and points.
 Google Drive / laptop / phone  --Drive's drives-sync/, sync/-->  Drive (private)     add-only; see Drive's sync/README.md
 
 Drive (private)                              Lobby (public, this repository)
-  market-board-facade/  data + pipeline  -->   market-board-facade/  the board, as a dashboard   (open)
+  market-board-facade/  market database  ..>   market-board-facade/  the daily market board      (token)
   fin-lab/              reserved         -->   fin-lab/              trading-floor office        (key)
   legal-quarter/        reserved         -->   legal-quarter/        walnut-panelled chambers    (key)
   library/              reserved         -->   library/              the study in the west tower (key)
@@ -27,18 +27,18 @@ Drive (private)                              Lobby (public, this repository)
                                                index.html            the painting
 ```
 
-Only result files cross from Drive to Lobby. Source data never enters this repository. Raw material
+Nothing crosses from Drive to Lobby: the boards (`..>`) read the private repository in the visitor's
+browser, with a token kept in that browser, and this repository holds their code only. Raw material
 reaches Drive from Google Drive and from device folders through the Drives Sync app and Drive's `sync/`
 tool, both of which live in the private Drive repository and only ever add files (see Drive's `sync/README.md`).
-Nothing in this repository talks to Drive: the site is static, and the only credential between the two
-repositories is held by Drive and can write here, never the other way round.
+The site is static and holds no credential.
 
 ## The rooms and where they sit
 
 | Room | Where in the house | Why there | Status |
 |---|---|---|---|
-| Market Board Facade | the main gate | meant to be seen from outside | open, sample data |
-| Fin Lab | west wing, ground floor | what it gathers feeds the board outside | FixC report and Daily Picks boards live, rest reserved |
+| Market Board Facade | the main gate | the market is what one looks at first | live: the daily market board |
+| Fin Lab | west wing, ground floor | the reports on the market beside the market itself | FixC report and Daily Picks boards live, rest reserved |
 | Legal Quarter | east wing, ground floor | the law of the market beside the market | reserved |
 | Maiden Hall | piano nobile, over the gate | where the work of both wings is written up | reserved |
 | Library | west tower | the wider reading the lab draws on | reserved |
@@ -51,9 +51,13 @@ painting or the photo. Move the boxes if your `castle.jpg` is composed different
 
 ## Keys
 
-Every room except the facade is behind a key. The gate is client-side (`assets/gate.js`): each room's
-key is stored as a SHA-256 hash, the visitor's key is hashed in the browser and compared, and an
-unlocked room is remembered for the browser session. **All rooms currently use the key `1111`.**
+Every room except the facade is behind a key. The gate is client-side (`assets/gate.js`): each room's key is
+stored as a SHA-256 hash, the visitor's key is hashed in the browser and compared, and an unlocked room is
+remembered for the browser session. **All rooms currently use the key `1111`.**
+
+The facade's page is wired to the gate already. To lock it like the others, give it a key in `KEYS` and
+`locked: true` in `assets/rooms.js`, and change the sentences that call it open: the top of this file, the
+diagram and this section, and the description, the tagline and step 3 of `index.html`.
 
 To change a key, hash the new one and paste it into `KEYS` in `assets/gate.js`:
 
@@ -77,20 +81,34 @@ material that must stay private, keep it in Drive.
 | `assets/castle.js`, `assets/site.css` | Landing-page behaviour and styles. |
 | `assets/tokens.css` | Light/dark tokens for the landing page and the board. |
 | `assets/rooms.css` | Shared skeleton for the room pages; each page sets its own palette. |
-| `market-board-facade/` | The board: `index.html`, `assets/`, `data/dashboard.json` from the private pipeline. |
-| `fin-lab/` | Office scene, ticker, and the analyst, **Felicia Yasmin Claude** (Fixy), the FixC project's analyst: a photographic guide (`assets/analyst.jpg`, `assets/figure.js`, voiced clips in `assets/clips/`) who greets you in EN/KO, walks you to the boards once her clip has played (chips: today's report, today's picks, prices which are not connected yet), takes an order for FixC (daily or weekly report: the instruction is copied and a button opens the FixC project on claude.ai, whose address is asked once and kept in the browser), and says goodbye. An order is answered by the `request` clip (`assets/clips/src/request.mp4`: the visitor asking for the report, her "yes, understood") or by any of her acknowledgement clips. |
+| `market-board-facade/` | The daily market board, code only: `index.html`, `assets/board.js` (the page), `assets/core.js` (its arithmetic), `assets/start.js` (theme and gate), `test-board.mjs`. See below. |
+| `fin-lab/` | Office scene, ticker, and the analyst, **Felicia Yasmin Claude** (Fixy), the FixC project's analyst: a photographic guide (`assets/analyst.jpg`, `assets/figure.js`, voiced clips in `assets/clips/`) who greets you in EN/KO, walks you to the boards once her clip has played (chips: today's report, today's picks, prices, for which she points to the Market Board), takes an order for FixC (daily or weekly report: the instruction is copied and a button opens the FixC project on claude.ai, whose address is asked once and kept in the browser), and says goodbye. An order is answered by the `request` clip (`assets/clips/src/request.mp4`: the visitor asking for the report, her "yes, understood") or by any of her acknowledgement clips. |
 | `fin-lab/reports/`, `fin-lab/picks/` | The Fin Lab boards, **FixC report** and **FixC Daily Picks**: `reports/index.html`, `picks/index.html`, shared `reports/board.js` and `board.css`, `reports/vendor/pdfjs/` (pdf.js, for PDFs in place), `reports/test-board.mjs` (`node fin-lab/reports/test-board.mjs`). They list Drive's private `fin-lab/FixC report/` folder as a board, open each report's PDF and files in place, and open the originals a day's Daily Picks names, reading the repository directly through the GitHub API with a token kept in the browser. See below. |
 | `legal-quarter/`, `library/`, `maiden-hall/`, `garden/`, `bedroom/` | Themed rooms, each a single `index.html` generated by `tools/build_rooms.py`. |
 | `tools/` | `paint_castle.py` and `build_rooms.py`, the generators for the drawn scenes and room pages. |
-| `scripts/check_public_data.py` | CI guard: no spreadsheets committed, images only in assets folders, published aggregate well-formed. |
+| `scripts/check_public_data.py` | CI guard: no data files under any name, no long lists of numbers or days, no tokens, images only in assets folders. |
 | `.github/workflows/pages.yml` | Runs the guard on every push, deploys the default branch to GitHub Pages. |
 
 ## The Market Board Facade
 
-`market-board-facade/index.html` renders `market-board-facade/data/dashboard.json`. The board is meant
-for financial market data (uploaded, auto-updated, or extracted from the Fin Lab); until that database
-exists it demonstrates the mechanics with a synthetic vendor dataset, and says so in a banner. The
-published data holds names and per-period sums and counts only, never rows, identifiers or free text.
+The daily market board: policy rates, government bonds, credit, swaps, money markets, currencies and
+equities, for viewing only. The numbers belong to the market database in the private Drive repository
+(`market-board-facade/`, some 650 daily series since 2000) and stay there.
+
+- **Where the numbers come from.** The database writes two prepared files beside its raw data every day,
+  `market-board-facade/data/market/board/board.json` (the layout, some fourteen months of daily values) and
+  `history.json` (weekly values since 2000, read only when a range of three years or more is chosen). The
+  page fetches them through the GitHub API when it is opened and keeps them in memory only.
+- **Token**: a GitHub token with *Contents: Read* on Drive, entered once and kept in this browser's
+  localStorage (key `ds.github.token`), shared with the Fin Lab boards. Without it the page shows no numbers.
+- **What is on it** is decided in Drive: `marketdb/board_plan.py` lists tabs, blocks, series and labels, and
+  the page draws what it finds in `board.json` (tiles, quote tables, matrices, curves, lines, the largest
+  moves, the state of the data). Another layout needs no change here.
+- **Safety**: a content security policy lets the page run its own files only and talk to api.github.com only;
+  everything it reads is set as text. `scripts/check_public_data.py` keeps the site from being published with data in it;
+  run it before a push, because what has been pushed here is public.
+- **Tests**: `node market-board-facade/test-board.mjs` covers the arithmetic (changes against the right day,
+  axes, gaps, weekly files) on made-up numbers; the Pages workflow runs it.
 
 ## The Fin Lab boards: FixC report and FixC Daily Picks
 
@@ -137,8 +155,7 @@ python -m http.server 8000     # then open http://localhost:8000/
 
 - **GitHub Pages**: Settings > Pages > *Build and deployment* > Source: **GitHub Actions**. Until it is
   enabled the deploy job is skipped with a warning and only the data check runs.
-- **Publishing token**: Drive needs a secret `LOBBY_DEPLOY_TOKEN` with *Contents: Read and write* on
-  this repository. Details are in Drive's README.
+- **Reading token**: the boards ask once for a fine-grained token with *Contents: Read-only* on Drive.
 - **Keys**: change the shared `1111` before putting anything sensitive behind a door.
 - **Scene images**: add the repository secret `OPENAI_API_KEY`, then run the *Generate scene
   images* workflow from the Actions tab. It commits the images and redeploys the site.

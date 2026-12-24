@@ -1,97 +1,73 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ko">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <!-- The page holds a token, so it may run only its own files and talk only to GitHub.  Scripts written into this page do not run: use assets/start.js. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
   <title>Market Board Facade - Lobby</title>
-  <meta name="description" content="Market Board Facade: the financial market board of the Lobby, shown as a dashboard. Source data stays in the private Drive repository.">
+  <meta name="description" content="Market Board Facade: the daily market board of the Lobby. The numbers stay in the private Drive repository.">
   <link rel="stylesheet" href="../assets/tokens.css">
+  <link rel="stylesheet" href="../assets/gate.css">
   <link rel="stylesheet" href="assets/style.css">
-  <script>
-    /* Apply the stored theme before first paint to avoid a flash. */
-    try {
-      var t = localStorage.getItem('lobby-theme');
-      if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
-    } catch (e) {}
-  </script>
+  <script src="../assets/gate.js"></script>
+  <script src="assets/start.js"></script>
+  <script src="assets/core.js" defer></script>
+  <script src="assets/board.js" defer></script>
 </head>
 <body>
-  <a class="skip" href="#main">Skip to content</a>
+  <a class="skip" href="#blocks">본문으로 건너뛰기</a>
   <div class="wrap">
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="../">Lobby</a><span aria-hidden="true">/</span><span aria-current="page">Market Board Facade</span></nav>
-    <header class="topbar">
+    <nav class="crumbs" aria-label="현재 위치"><a href="../">Lobby</a><span aria-hidden="true">/</span><span aria-current="page">Market Board Facade</span></nav>
+    <header class="top">
       <div>
         <h1>Market Board Facade</h1>
-        <p class="sub" id="subtitle">Spend and performance across vendors</p>
+        <p class="sub" id="asof" aria-live="polite">자료를 읽는 중…</p>
+        <p class="sub dates" id="dates" hidden></p>
       </div>
-      <div class="topbar-actions">
-        <span class="meta" id="updated"></span>
-        <button id="theme-toggle" class="btn-ghost" type="button" aria-label="Toggle light or dark theme">Theme</button>
+      <div class="actions">
+        <button type="button" class="quiet" id="reload">다시 읽기</button>
+        <button type="button" class="quiet" id="settings-button" aria-expanded="false" aria-controls="settings">설정</button>
+        <button type="button" class="quiet" id="theme">어둡게</button>
       </div>
     </header>
 
-    <div id="sample-banner" class="banner" role="status" hidden>
-      <span class="icon" aria-hidden="true">&#9888;</span>
-      <p><strong>Showing sample data.</strong> The financial market database is not connected yet. The board will draw on
-        market data that is uploaded, auto-updated, or extracted from the Fin Lab; until then it demonstrates the mechanics
-        with a synthetic vendor dataset from the private repository's <code>market-board-facade/data/sample/</code> folder.</p>
+    <div class="notice" id="notice" role="status" hidden></div>
+
+    <form class="settings" id="settings" autocomplete="off" hidden>
+      <h2>연결 설정</h2>
+      <p>자료는 비공개 저장소 Drive에만 있고, 이 화면은 GitHub를 통해 그것을 직접 읽습니다. 토큰은 이 브라우저에만 저장되며 api.github.com 말고는 어디에도 보내지 않습니다. Fin Lab 게시판과 같은 토큰을 씁니다.
+        새로 만들 때는 GitHub의 Settings → Developer settings → Personal access tokens → Fine-grained tokens에서 저장소는 <b>Drive</b> 하나, 권한은 <b>Contents: Read-only</b>만 고릅니다.</p>
+      <div class="fields">
+        <label class="long">GitHub 토큰<input id="cfg-token" type="password" autocomplete="off" spellcheck="false"></label>
+        <label>소유자<input id="cfg-owner" type="text" spellcheck="false"></label>
+        <label>저장소<input id="cfg-repo" type="text" spellcheck="false"></label>
+        <label>브랜치(비우면 기본 브랜치)<input id="cfg-branch" type="text" spellcheck="false"></label>
+        <label class="long">자료 폴더<input id="cfg-path" type="text" spellcheck="false"></label>
+      </div>
+      <div class="row">
+        <button type="submit" class="main">저장하고 읽기</button>
+        <button type="button" class="quiet" id="cfg-check">연결 확인</button>
+        <button type="button" class="quiet" id="cfg-forget" hidden>토큰 지우기</button>
+        <span id="cfg-result" aria-live="polite"></span>
+      </div>
+    </form>
+
+    <div class="bar">
+      <nav class="tabs" id="tabs" aria-label="시장"></nav>
+      <div class="filters" id="filters" hidden></div>
     </div>
-    <div id="anon-note" class="banner" role="note" hidden>
-      <span class="icon" aria-hidden="true">&#128274;</span>
-      <p>Vendor names are anonymised in this public view (<em>Vendor 01</em>, <em>Vendor 02</em>, ...). The mapping to
-        real names stays in the private repository.</p>
-    </div>
-
-    <main id="main">
-      <section class="filters" aria-label="Filters">
-        <div class="filter">
-          <label for="f-preset">Period</label>
-          <select id="f-preset"></select>
-        </div>
-        <div class="filter">
-          <label for="f-from">Range</label>
-          <div class="filter-range">
-            <select id="f-from" aria-label="From"></select>
-            <span class="dash" aria-hidden="true">&ndash;</span>
-            <select id="f-to" aria-label="To"></select>
-          </div>
-        </div>
-        <div class="filter" id="filter-category"><label for="f-category">Category</label><select id="f-category"></select></div>
-        <div class="filter" id="filter-region"><label for="f-region">Region</label><select id="f-region"></select></div>
-        <div class="filter" id="filter-status"><label for="f-status">Status</label><select id="f-status"></select></div>
-        <div class="filter" id="filter-vendor"><label for="f-vendor">Vendor</label><select id="f-vendor"></select></div>
-        <button id="f-reset" class="btn-ghost" type="button">Reset</button>
-      </section>
-
-      <section class="kpis" id="kpis" aria-label="Key figures"></section>
-
-      <section class="grid" id="charts" aria-label="Charts"></section>
-
-      <section class="card table-card" aria-labelledby="vendor-table-title">
-        <div class="card-head">
-          <div>
-            <h2 id="vendor-table-title">Vendors</h2>
-            <p class="table-note" id="vendor-table-note"></p>
-          </div>
-        </div>
-        <div class="card-table" id="vendor-table"></div>
-      </section>
-    </main>
+    <main class="blocks" id="blocks" tabindex="-1"></main>
 
     <footer>
-      <p><strong>How this page is built.</strong> The source data lives in the private Drive repository under
-        <code>market-board-facade/</code>. A pipeline there reads the spreadsheets, keeps only the nine canonical columns,
-        sums them per month, and publishes just those aggregates to this public repository. Row-level data, identifiers,
-        descriptions and contact details are never published, and a check in this repository blocks spreadsheets from being
-        committed. The market database (uploads, automatic updates, or extraction from the Fin Lab) will replace the sample
-        feed when it exists.</p>
-      <p>Tooltips and the <em>Table</em> toggle on each chart show the same numbers in text form.</p>
+      <p><span class="up">▲ 상승</span> <span class="down">▼ 하락</span> 금리와 스프레드의 변화는 bp, 가격·환율·지수의 변화는 %입니다(변동성지수는 포인트). 1주·1개월·1년은 달력 날짜로 세고, 그날 값이 없으면 바로 앞의 값과 비교합니다. 나라마다 마감 시각과 휴일이 달라 기준일이 하루씩 다를 수 있습니다. 이름을 누르면 그래프와 출처가 열립니다.</p>
+      <p>열람 전용 화면입니다. 원자료와 엑셀은 비공개 저장소의 <code>market-board-facade/data/market/</code>에만 있고, 이 사이트에는 사본이 없습니다.</p>
     </footer>
   </div>
-
-  <div id="tooltip" class="tooltip" role="status" aria-live="polite" hidden></div>
-
-  <script src="data/dashboard.js"></script>
-  <script src="assets/app.js"></script>
+  <div id="tip" class="tip" role="status" aria-live="polite" hidden></div>
+  <dialog id="detail" class="detail" aria-labelledby="detail-title"></dialog>
+  <noscript><p class="wrap">이 화면은 자바스크립트가 있어야 열립니다.</p></noscript>
 </body>
 </html>

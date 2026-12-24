@@ -1,6 +1,5 @@
-# This repository is PUBLIC. Raw vendor data must never be committed here.
-# The dashboard reads only the aggregated data/dashboard.json produced by the
-# private Drive repository's pipeline.
+# This repository is PUBLIC. Data must never be committed here: the boards read
+# theirs from the private Drive repository, in the visitor's browser.
 *.xlsx
 *.xlsm
 *.xls
@@ -9,7 +8,6 @@
 *.tsv
 *.ods
 *.numbers
-vendor-key.json
 
 # Local tooling
 site/

@@ -50,7 +50,7 @@
       if (!hs) return;
       var st = state(room);
       var a = s('a', { 'class': 'hotspot ' + st, href: room.folder, 'data-room': room.id, role: 'link', tabindex: 0,
-        'aria-label': room.name + (room.locked ? ', locked' : ', open to all') }, svg);
+        'aria-label': room.name + (room.locked ? ', locked' : ', open') }, svg);
       var title = s('title', null, a); title.textContent = room.name + ' · ' + room.place;
       s('rect', { 'class': 'area', x: hs.x, y: hs.y, width: hs.w, height: hs.h, rx: 10 }, a);
       s('rect', { 'class': 'edge', x: hs.x, y: hs.y, width: hs.w, height: hs.h, rx: 10 }, a);
@@ -80,7 +80,7 @@
     list.replaceChildren();
     ROOMS.forEach(function (room) {
       var st = state(room);
-      var label = st === 'open' ? 'Open to all' : st === 'unlocked' ? 'Unlocked' : 'Locked';
+      var label = st === 'open' ? 'Open' : st === 'unlocked' ? 'Unlocked' : 'Locked';
       list.appendChild(h('li', { class: 'r-card' + (st === 'open' ? ' gate-card' : '') }, [
         h('div', { class: 'r-head' }, [h('h3', { text: room.name }), h('span', { class: 'badge ' + st, text: label })]),
         h('p', { class: 'r-place', text: room.place }),
