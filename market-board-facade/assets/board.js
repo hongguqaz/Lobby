@@ -561,7 +561,7 @@
   function band(id) {
     const s = series(id), r = state.readings[id];
     if (!has(r.low) || r.high === r.low) return '–';
-    const share = Math.round((100 * (r.value - r.low)) / (r.high - r.low)), words = `52주 최저 ${B.number(r.low, s.dec)}, 최고 ${B.number(r.high, s.dec)}: 아래에서 ${share}%`;
+    const share = B.number((100 * (r.value - r.low)) / (r.high - r.low), 0), words = `52주 최저 ${B.number(r.low, s.dec)}, 최고 ${B.number(r.high, s.dec)}: 아래에서 ${share}%`;
     const dot = el('i');
     dot.style.left = `${share}%`;
     return el('span', { class: 'band', role: 'img', 'aria-label': words, title: words }, dot);
@@ -628,13 +628,14 @@
   function detail(id) {
     const s = series(id), r = state.readings[id], box = $('detail'), host = el('div', { class: 'plot' });
     const fact = (name, words) => words && el('div', null, el('dt', { text: name }), el('dd', null, words));
-    const spans = B.BASES.map((b) => el('span', null, s.flow && b.id === 'd' ? '당일' : b.name + (s.flow ? ' 합' : ''), s.flow ? plain(id, b.id === 'd' ? r.value : r.sums[b.id]) : moved(id, b.id, true)));
+    const spans = B.BASES.map((b) => el('span', null, s.flow && b.id === 'd' ? '당일' : b.name + (s.flow ? ' 합' : ''), s.flow ? plain(id, b.id === 'd' ? r.value : r.sums[b.id]) : moved(id, b.id, true),
+      b.id === 'd' && s.move === 'pct' && has(r.step) && el('small', { text: B.signed(r.step, s.dec).text })));          // of a price both, as in the wide table
     const extreme = ([day, x]) => `${B.number(x, s.dec)} (${B.longDay(day)})`, since = s.broke ? s.broke[0] : s.first, ten = since <= B.monthsBefore(s.last, 120), whole = s.broke ? `${B.longDay(since)} 이후` : '전체 기간';
     const picture = () => {
       const { days, values, weekly } = windowOf([id]), got = values[0].filter(has);
       return (width) => plot(host, { width, height: 280, lines: [{ name: s.flow && weekly ? '주간 합계' : '', cls: 'c1', v: values[0], steps: !!s.moved }], days, count: days.length, zero: s.flow, bars: s.flow, marks: breaks([id]), ticks: (room) => B.dayTicks(days, room, 48),
         title: (i) => (weekly ? `${B.longDay(days[i])}로 끝난 주` : B.fullDay(days[i])), show: (k) => B.number(k, s.dec) + (s.unit ? ` ${s.unit}` : ''),
-        label: `${s.name}. ${got.length ? `기간 최저 ${B.number(Math.min(...got), s.dec)}, 최고 ${B.number(Math.max(...got), s.dec)}` : ''}` });
+        label: `${s.name}. ${got.length ? `${weekly && !s.flow ? '주간 종가 기준 ' : ''}기간 최저 ${B.number(Math.min(...got), s.dec)}, 최고 ${B.number(Math.max(...got), s.dec)}` : ''}` });
     };
     box.replaceChildren(
       el('div', { class: 'card-head' }, el('div', null, el('h2', { id: 'detail-title', text: s.name }), el('p', { class: 'sub', text: s.source })), el('button', { type: 'button', class: 'quiet', onclick: () => box.close(), text: '닫기' })),

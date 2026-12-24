@@ -112,8 +112,8 @@
       changes[k] = from[k] < 0 || (contract && turned[k]) ? null : change(s, s.v[from[k]], value);
       times[k] = sd && has(changes[k]) && !turned[k] ? changes[k] / (sd * Math.sqrt(s.v.slice(from[k] + 1, last + 1).filter(has).length)) : null;
     });
-    const start = indexAt(days, daysBefore(day, 364)), year = s.v.slice(Math.max(0, start), last + 1).filter(has);
-    const one = start >= 0 && !(contract && turns.some((t) => t > days[start]));          // the days on the board reach back a whole year, and it is one contract
+    const ago = monthsBefore(day, 12), start = indexAt(days, daysBefore(ago, 1)) + 1, year = s.v.slice(start, last + 1).filter(has);          // from that day a year ago on, itself included
+    const one = indexAt(days, ago) >= 0 && !(contract && turns.some((t) => t > days[start]));          // the days on the board reach back that far, and it is one contract
     const out = { day, value, last, changes, times, turned, step: has(changes.d) ? value - s.v[from.d] : null, low: one ? Math.min(...year) : null, high: one ? Math.max(...year) : null };
     if (s.flow) {                                      // net purchases and the like: what came together since each of those days
       const since = (d) => s.v.slice(indexAt(days, d) + 1, last + 1).filter(has).reduce((a, b) => a + b, 0);

@@ -69,7 +69,7 @@ test('reading: each comparison is with the last value on or before its day', () 
   const r = B.reading(s, days), n = days.length - 1, back = (d) => n - B.indexAt(days, d);
   assert.deepEqual([r.day, r.value, r.step], ['2026-12-23', n, 1]);
   assert.deepEqual(r.changes, { d: 1, w: 5, m: back('2026-11-23'), ytd: back('2025-12-31'), y: back('2025-12-23') });
-  assert.deepEqual([r.low, r.high], [B.indexAt(days, '2025-12-24'), n]);          // the same weekday 52 weeks before
+  assert.deepEqual([r.low, r.high], [r.value - r.changes.y, n]);             // from the very value the change of a year is counted from
   const monday = weekdays('2025-01-01', '2026-04-06');                           // a year before it was a Sunday: the Friday ahead of that is no part of the year
   assert.equal(B.reading({ ...s, v: monday.map((d, i) => i) }, monday).low, monday.indexOf('2025-04-07'));
   const ended = B.reading({ ...s, v: days.map((d, i) => (d <= '2026-01-30' ? i : null)) }, days.filter((d) => d >= '2025-03-03'));          // its year begins before the days on the board

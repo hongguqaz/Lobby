@@ -185,7 +185,7 @@ tbody th { position: sticky; left: 0; background: var(--surface); }
 .headline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 12px; font-weight: 600; }
 .headline b { font-size: 28px; font-weight: 640; letter-spacing: -0.01em; }
 .headline small { margin-left: -6px; }
-.spans { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 12px; font-size: 12px; color: var(--note); } .spans > span > span { font-size: 13px; font-weight: 600; margin-left: 5px; } .spans + .key-line { margin: -6px 0 12px; }
+.spans { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 12px; font-size: 12px; color: var(--note); } .spans > span > span { font-size: 13px; font-weight: 600; margin-left: 5px; } .spans small { margin-left: 5px; } .spans + .key-line { margin: -6px 0 12px; }
 .detail dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px 20px; margin: 14px 0 0; }
 .detail dt { font-size: 11px; color: var(--note); }
 .detail dd { margin: 0; font-size: 13px; }
