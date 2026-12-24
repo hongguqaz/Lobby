@@ -398,7 +398,7 @@
     svg.addEventListener('pointerdown', (e) => point(nearest(e), e.clientX, e.clientY));
     svg.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') hideTip(); });          // a tap leaves the numbers standing
     svg.addEventListener('blur', hideTip);
-    svg.addEventListener('focus', () => { if (svg.matches(':focus-visible')) point(at); });
+    svg.addEventListener('focus', () => requestAnimationFrame(() => { if (svg.matches(':focus-visible')) point(at); }));          // after the page has scrolled to it, which takes the read-out away
     svg.addEventListener('keydown', (e) => {
       const to = { ArrowLeft: at - 1, ArrowRight: at + 1, PageUp: at - 20, PageDown: at + 20, Home: 0, End: o.count - 1 }[e.key];
       if (e.key === 'Escape') hideTip();
