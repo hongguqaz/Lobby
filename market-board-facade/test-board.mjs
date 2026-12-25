@@ -187,6 +187,9 @@ test('curveAt: the last curve up to a day; a tenor some days behind belongs to i
   assert.deepEqual(B.curveAt(rows, days, dec(31)), { day: dec(31), v: [null, null, null, 70] });
   assert.deepEqual(B.curveAt(rows, days, '2026-11-30'), { day: '', v: [null, null, null, null] });
   assert.deepEqual(B.curveAt([rows[2]], days, dec(31)), { day: '', v: [null] });          // three weeks old: no curve any more
+  assert.deepEqual(B.lastCurve([rows[2], rows[2]], days), { day: dec(10), v: [v(dec(10)), v(dec(10))] });          // but it is still the newest one of a market that is so late
+  assert.deepEqual([B.lastCurve(rows, days).day, B.lastCurve(rows.slice(0, 3), days)], [dec(31), { day: dec(23), v: [v(dec(23)), v(dec(21)), null] }]);
+  assert.deepEqual(B.lastCurve([days.map(() => null), []], days), { day: '', v: [null, null] });
 });
 
 test('stretch and thin: days with a curve, and as many of them as are asked for, the first and the last among them', () => {
@@ -233,16 +236,26 @@ test('the painted solid: every yield has its point, words stay on the sheet, col
   const said = [], pen = new Proxy({}, { get: (o, k) => (k === 'measureText' ? (t) => ({ width: 7 * t.length }) : k === 'fillText' ? (t, x, y) => said.push([t, x, y]) : k in o ? o[k] : () => {}) });
   const o = { width: 700, height: 370, dark: false, rows: [[7, 17, 27], [17, null, 37], [27, 37, 77]], at: [0, 0.5, 1], terms: ['1y', '2y', '3y'], low: 7, high: 77, levels: [[7, '7'], [42, '42'], [77, '77']], times: [[0.2, '2007'], [0.7, '2008']], ink: {}, font: 'serif' };
   const view = S.paint(pen, { ...o, turn: 32, tilt: 24 });
-  assert.deepEqual(view.points.map((p) => p.slice(3)), [[0, 0], [1, 0], [2, 0], [0, 1], [2, 1], [0, 2], [1, 2], [2, 2]]);
-  assert.deepEqual(view.points[4].slice(0, 3), view.spot(1, 0.5, 37));
+  assert.deepEqual(view.spots.map((row) => row.map(Boolean)), [[true, true, true], [true, false, true], [true, true, true]]);
+  assert.deepEqual(view.spots[1][2], view.spot(1, 0.5, 37)); assert.equal(view.drawn.length, 2);
   assert.deepEqual(said.map((t) => t[0]).sort(), ['1y', '2007', '2008', '2y', '3y', '42', '7', '77']); assert.ok(said.every(([t, x, y]) => x >= 0 && x + 7 * t.length <= 700 && y > 0 && y < 370));
   const light = (c) => c.match(/\d+/g).reduce((a, b) => a + +b, 0), falling = S.shades(false, 77).map(light), rising = S.shades(true, 77).map(light);
   assert.ok(falling.every((x, i) => !i || x < falling[i - 1])); assert.deepEqual(rising, falling.slice().reverse());
+  const names = (turn, tilt) => { said.length = 0; S.paint(pen, { ...o, turn, tilt }); return said.filter((t) => /y$/.test(t[0])); };
+  const front = names(0, 0), back = names(180, 0);          // where one looks along the tenors: at the right end, beside the yield there
+  assert.deepEqual(front.map((t) => t[0]), ['1y', '3y', '2y']); assert.ok(front.every(([, x]) => x > 600)); assert.ok(front[0][2] > front[2][2] && front[2][2] > front[1][2]);
+  assert.deepEqual(back.map((t) => t[0]), ['1y', '3y', '2y'].filter((name) => back.some((t) => t[0] === name))); assert.ok(back.length > 1 && back.every(([, x]) => x > 600));
+  assert.equal(names(90, 0).length, 3); assert.ok(names(90, 0).some(([, x]) => x < 400));
 });
 
-test('under: the nearest to the viewer of the points within reach', () => {
-  const points = [[70, 70, 0.7, 1, 1], [77, 70, -0.7, 2, 2], [170, 70, 0, 3, 3]];
-  assert.equal(S.under(points, 71, 70, 17), points[1]); assert.equal(S.under(points, 160, 70, 17), points[2]); assert.equal(S.under(points, 120, 70, 17), null);
+test('under: the patch that is seen at a place answers, with its nearest corner; beside the surface the nearest yield within reach', () => {
+  const at = (x, y) => [x, y, 0], view = { spots: [[at(0, 0), at(70, 0), null, at(20, 0), at(90, 0)], [at(0, 70), at(70, 70), null, at(20, 70), at(90, 70)]], drawn: [[0, 0, 1], [3, 0, 1]] };          // the later two days lie over the first two
+  const seen = (x, y) => { const p = S.under(view, x, y, 17); return p && p.slice(3); };
+  assert.deepEqual([seen(30, 10), seen(10, 60), seen(80, 60), seen(60, 10)], [[3, 0], [0, 1], [4, 1], [4, 0]]);
+  assert.deepEqual([seen(100, 0), seen(120, 0), seen(-7, 77)], [[4, 0], null, [0, 1]]);
+  view.drawn.reverse(); assert.deepEqual(seen(60, 10), [1, 0]);
+  const points = [[7, 7, 'a'], [27, 7, 'b'], [7, 7, 'c']];
+  assert.deepEqual([S.nearest(points, 9, 7, 7), S.nearest(points, 17, 7, 7), S.nearest(points, 20, 7, 7)], [points[0], null, points[1]]);
 });
 
 console.log(`${passed} tests passed`);

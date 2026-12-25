@@ -8,7 +8,7 @@
 
   root.MarketCurves = function (kit) {
     const { B, state, el, draw, series, paint } = kit, S = root.MarketSurface, has = (x) => x !== null && x !== undefined;
-    const SLOTS = 4, FIRST = '2000-01-03', SLICES = 180;          // curves drawn into the solid at most
+    const SLOTS = 4, FIRST = '2000-01-03', SLICES = 180, ROWS = 800;          // at most: curves drawn into the solid, days listed one by one
     const SPANS = B.RANGES.slice(1);
     const SPEEDS = [{ id: 'slow', name: '느리게', seconds: 40 }, { id: 'mid', name: '보통', seconds: 18 }, { id: 'fast', name: '빠르게', seconds: 7 }];
     const FACES = [{ id: 'solid', name: '입체', turn: 32, tilt: 24 }, { id: 'top', name: '위에서', turn: 0, tilt: 90 }, { id: 'front', name: '앞에서', turn: 0, tilt: 0 }, { id: 'side', name: '옆에서', turn: 90, tilt: 0 }];
@@ -24,15 +24,15 @@
     const market = () => live.block.choices.find(([name]) => name === view.market) || live.block.choices[0];
     const picked = () => B.SINCE.filter((s) => view.since.includes(s.id)).map((s) => Object.assign({ cls: `k${view.since.indexOf(s.id) + 1}` }, s));
     const book = () => state.curves || state.daily;          // the board itself holds some thirteen months
-    const rowsOf = (points) => points.map(([, id]) => book().series[id]);
+    const rowsOf = (points) => points.map(([, id]) => book().series[id] || []);
 
-    /** The newest curve of a market, the one of the day before, and those of the chosen days. */
+    /** The newest curve of a market and those of the chosen days. */
     function curves([, points]) {
-      const { days } = book(), rows = rowsOf(points), now = B.curveAt(rows, days, state.board.end), at = (day) => B.curveAt(rows, days, day);
-      return { now, eve: at(B.daysBefore(now.day, 1)), sets: picked().map((s) => Object.assign({}, s, at(B.sinceDay(s.id, now.day, view.day)))) };
+      const { days } = book(), rows = rowsOf(points), now = B.lastCurve(rows, days), at = (day) => B.curveAt(rows, days, day);
+      return { now, sets: picked().map((s) => Object.assign({}, s, at(B.sinceDay(s.id, now.day, view.day)))) };
     }
-    /** Whether a yield went on with another benchmark bond between two days.  Of those before the board's own days it is only known that it did. */
-    const turned = (id, from, to) => { const [kind, days] = series(id).turns || ['', []]; return !!kind && !!from && (from < state.daily.days[0] || days.some((d) => d > from && d <= to)); };
+    /** Whether a yield went on with another benchmark bond between two days.  Of the turns before the board's own days the last one is known, which is enough. */
+    const turned = (id, from, to) => { const [, days] = series(id).turns || ['', []]; return !!from && days.some((d) => d > from && d <= to); };
     const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
     const lateOf = (points) => points.map(([, id]) => kit.lateMark(id)).find(Boolean);
     const dayOf = (day) => (day ? kit.dayOf(day) : '자료 없음');
@@ -80,7 +80,8 @@
       const boxes = new Map(B.SINCE.map((s) => [s.id, el('input', { type: 'checkbox', value: s.id, onchange: (e) => toggle(s.id, e.target.checked) })]));
       /* A date being typed passes through years like 0002 and 0020: nothing happens until it is one that can be. */
       const date = el('input', { type: 'date', class: 'date', min: FIRST, max: state.board.end, 'aria-label': '비교할 날짜', onchange: () => { if (isDay(date.value) && date.value !== view.day) { view.day = date.value; ready(); } }, onblur: () => syncControls() });
-      const row = el('fieldset', { class: 'choice many' }, el('legend', null, '비교', el('span', { class: 'more', text: ' 시점' })), B.SINCE.map((s) => el('label', null, boxes.get(s.id), el('span', { text: s.name }))), date);
+      const row = el('fieldset', { class: 'choice many', onclick: (e) => { const label = e.target.closest('label'); if (label && label.title) kit.showTip(label.title, [], e.clientX, e.clientY); } },          // a finger sees no title
+        el('legend', null, '비교', el('span', { class: 'more', text: ' 시점' })), B.SINCE.map((s) => el('label', null, boxes.get(s.id), el('span', { text: s.name }))), date);
       controls = { boxes, date };
       syncControls();
       return [row];
@@ -112,9 +113,19 @@
         extra: (k, l, i) => (l.cls === 'k0' || !has(now.v[i]) ? '' : `이후 ${words(k, now.v[i], points[i][1])}bp${turned(points[i][1], sets.find((s) => s.cls === l.cls).day, now.day) ? ' (새 지표물)' : ''}`) }, options));
     }
 
+    /** In the first days of a quarter or a year some markets still stand in the old one: the end that comes before their own day is an earlier one. */
+    function apart(block) {
+      const lasts = block.choices.map((choice) => [choice[0], curves(choice).now.day]).filter(([, day]) => day), newest = lasts.map(([, day]) => day).sort().pop();
+      return picked().filter((s) => s.id === 'qe' || s.id === 'ye').flatMap((s) => {
+        const ends = {};
+        lasts.forEach(([name, day]) => { const end = B.sinceDay(s.id, day); if (end !== B.sinceDay(s.id, newest)) (ends[end] = ends[end] || []).push(name); });
+        return Object.entries(ends).map(([end, names]) => `${names.join('·')}: 기준일이 아직 지난 ${s.id === 'qe' ? '분기' : '해'}에 있어, ${s.label}은 ${B.longDay(end)}입니다.`);
+      });
+    }
+
     /** All markets, small: the newest curve of each with the chosen comparisons.  A click brings one into the parts below. */
     function overview(block) {
-      const legend = el('div', { class: 'legend' });
+      const legend = el('div', { class: 'legend' }), foot = el('p', { class: 'key-line' });
       const even = el('input', { type: 'checkbox', onchange: () => { view.even = even.checked; kit.keep(); paint(); } });
       const small = block.choices.map((choice) => {
         const [name, points] = choice, host = el('div', { class: 'plot', onclick: () => visit(name) }), day = el('span', { class: 'day' });
@@ -127,12 +138,13 @@
         });
         return { name, head, node: el('div', { class: 'mini' }, head, host) };
       });
-      const box = kit.card({ type: 'overview', title: '나라별 최신 커브', wide: true }, '단위 %, 누르면 아래에서 자세히', legend, el('div', { class: 'minis' }, small.map((m) => m.node)));
+      const box = kit.card({ type: 'overview', title: '나라별 최신 커브', wide: true }, '단위 %, 누르면 아래에서 자세히', legend, el('div', { class: 'minis' }, small.map((m) => m.node)), foot);
       box.firstChild.append(el('label', { class: 'check' }, even, el('span', { text: '세로축 같게' })));
       box.sync = () => {
         even.checked = !!view.even;
         small.forEach((m) => m.head.setAttribute('aria-pressed', m.name === market()[0] ? 'true' : 'false'));
         kit.legendOf(legend, [{ name: '최신', cls: 'k0' }, ...picked().map((s) => ({ name: s.id === 'day' ? `${s.label} ${B.longDay(view.day)}` : s.label, cls: s.cls }))], box);
+        foot.replaceChildren(...apart(block).map((text) => el('span', { text }))); foot.hidden = !foot.children.length;
       };
       return box;
     }
@@ -144,21 +156,27 @@
       const box = kit.card({ type: 'versus', title: ' ', sub: ' ', wide: true }, '', which, legend, el('div', { class: 'halves' }, host, el('div', null, table, foot)));
       const title = box.querySelector('h2'), sub = box.querySelector('.sub');
       const moved = (x, star) => { const m = B.signed(x, 1); return el('span', { class: m.tone, text: m.text }, star && m.tone !== 'none' && el('i', { class: 'star', text: '*' })); };
-      function numbers([, points, more], { now, eve, sets }) {
-        const days = [eve, ...sets], bp = (id, from, to) => B.change(series(id), from, to), gap = (v, a, b) => (has(v[a]) && has(v[b]) ? 100 * (v[b] - v[a]) : null);
-        const level = (text) => el('small', { text });
+      function numbers([, points, more], { now, sets }) {
+        const bp = (id, from, to) => B.change(series(id), from, to), gap = (v, a, b) => (has(v[a]) && has(v[b]) ? 100 * (v[b] - v[a]) : null);
+        const cell = (x, star, below) => el('td', { class: 'num' }, moved(x, star), has(below) && el('small', { text: below }));
+        /* Since the day before: as in the other tabs, from each yield's own last day.  One that has not come yet shows its last move, not a zero. */
+        const last = (i) => { const { day, changes, turned: star } = state.readings[points[i][1]]; return { day, x: has(now.v[i]) ? changes.d : null, star: star.d }; };
         const row = ([term, id], i) => el('tr', { class: kit.old(id) ? 'old' : null }, el('th', { scope: 'row' }, kit.nameButton(id, term)), el('td', { class: 'num strong', text: B.number(now.v[i], series(id).dec) }),
-          days.map((s, k) => el('td', { class: 'num' }, moved(bp(id, s.v[i], now.v[i]), turned(id, s.day, now.day)), k > 0 && level(B.number(s.v[i], series(id).dec)))));
-        const slope = ([words, a, b]) => el('tr', { class: kit.old(points[a][1]) ? 'old' : null }, el('th', { scope: 'row', text: words }), el('td', { class: 'num strong', text: B.number(gap(now.v, a, b), 1) }),
-          days.map((s, k) => { const x = gap(s.v, a, b), y = gap(now.v, a, b); return el('td', { class: 'num' }, moved(has(x) && has(y) ? y - x : null, turned(points[a][1], s.day, now.day) || turned(points[b][1], s.day, now.day)), k > 0 && level(B.number(x, 1))); }));
+          cell(last(i).x, last(i).star), sets.map((s) => cell(bp(id, s.v[i], now.v[i]), turned(id, s.day, now.day), B.number(s.v[i], series(id).dec))));
+        const slope = ([words, a, b]) => {
+          const [m, n] = [a, b].map(last), level = gap(now.v, a, b);
+          return el('tr', { class: kit.old(points[a][1]) ? 'old' : null }, el('th', { scope: 'row', text: words }), el('td', { class: 'num strong', text: B.number(level, 1) }),
+            cell(m.day === n.day && has(m.x) && has(n.x) ? n.x - m.x : null, m.star || n.star),
+            sets.map((s) => { const x = gap(s.v, a, b); return cell(has(x) && has(level) ? level - x : null, turned(points[a][1], s.day, now.day) || turned(points[b][1], s.day, now.day), B.number(x, 1)); }));
+        };
         return el('table', { class: 'sheet' }, el('thead', null, el('tr', null, el('th', { scope: 'col', text: '만기' }), el('th', { scope: 'col', class: 'num', text: '현재(%)' }), el('th', { scope: 'col', class: 'num' }, '전일', el('wbr'), '대비'),
           sets.map((s) => el('th', { scope: 'col', class: 'num' }, el('i', { class: `key ${s.cls}` }), el('span', { class: 'when', text: s.id === 'day' ? '고른 날' : s.label }), el('small', null, breaking(dayOf(s.day))))))),
-        el('tbody', null, points.map(row)), el('tbody', null, el('tr', { class: 'group' }, el('th', { colspan: days.length + 2, scope: 'colgroup' }, '장단기 금리차', el('small', { text: 'bp' }))), more.slopes.map(slope)));
+        el('tbody', null, points.map(row)), el('tbody', null, el('tr', { class: 'group' }, el('th', { colspan: sets.length + 3, scope: 'colgroup' }, '장단기 금리차', el('small', { text: 'bp' }))), more.slopes.map(slope)));
       }
       kit.chart(host, () => {
         const choice = market(), [name, points, more] = choice, found = curves(choice);
         title.textContent = `${name} 국채 수익률곡선`; box.setAttribute('aria-label', title.textContent);
-        sub.replaceChildren(`${B.fullDay(found.now.day)} 기준`, lateOf(points) || '', ` · ${more.note}`);
+        sub.replaceChildren(found.now.day ? `${B.fullDay(found.now.day)} 기준` : '자료 없음', lateOf(points) || '', ` · ${more.note}`);
         kit.legendOf(legend, [{ name: `현재 ${dayOf(found.now.day)}`, cls: 'k0' }, ...found.sets.map((s) => ({ name: `${s.label} ${dayOf(s.day)}`, cls: s.cls }))], host);
         const spot = table.scrollLeft;
         table.replaceChildren(numbers(choice, found)); table.scrollLeft = spot;
@@ -181,8 +199,8 @@
       const slider = el('input', { type: 'range', class: 'slider', min: 0, step: 1, 'aria-label': '보는 날', oninput: () => { stop(); move(+slider.value); } });
       const button = el('button', { type: 'button', class: 'main play', onclick: () => (trip.playing ? stop() : play()) });
       const step = (n, text, words) => el('button', { type: 'button', class: 'quiet', text, 'aria-label': words, title: words, onclick: () => { stop(); move(at + n); } });
-      const when = el('input', { type: 'date', class: 'date', 'aria-label': '보는 날짜', onchange: () => { if (way && isDay(when.value)) { stop(); move(Math.max(0, B.indexAt(way.days, when.value))); } }, onblur: () => { if (way) when.value = way.days[at]; } });
-      const facts = el('p', { class: 'facts' }), take = el('button', { type: 'button', class: 'quiet', text: '이 날짜를 비교에 넣기', onclick: () => { view.day = way.days[at]; if (view.since.includes('day')) ready(); else if (view.since.includes('')) toggle('day', true); else { view.since[SLOTS - 1] = 'day'; ready(); } } });
+      const when = el('input', { type: 'date', class: 'date', min: FIRST, 'aria-label': '보는 날짜', onchange: () => { if (way && isDay(when.value)) { stop(); seek(when.value); } }, onblur: () => { if (way) when.value = way.days[at] || ''; } });
+      const facts = el('p', { class: 'facts' }), take = el('button', { type: 'button', class: 'quiet', text: '이 날짜를 비교에 넣기', onclick: () => { if (way.days.length < 2) return; view.day = way.days[at]; if (view.since.includes('day')) ready(); else if (view.since.includes('')) toggle('day', true); else { view.since[SLOTS - 1] = 'day'; ready(); } } });
       const spans = radio('span', { text: '기간', shown: true }, SPANS, () => span().id, (id) => { stop(); view.span = id; trip.day = ''; ready(); });
       const faces = radio('face', { text: '보는 방향', shown: true }, FACES, () => trip.face, (id) => turnTo(FACES.find((f) => f.id === id)));
       const speeds = radio('speed', { text: '빠르기', shown: true }, SPEEDS, () => trip.speed, (id) => { trip.speed = id; });
@@ -197,10 +215,10 @@
         const [name, points, more] = market(), kept = [name, span().id, !!state.curves, state.read].join();
         if (way && way.kept === kept) return;
         flat = solid = null;                            // the pictures of the days before; paint() makes the new ones
-        const { days } = book(), rows = rowsOf(points), now = B.curveAt(rows, days, state.board.end), from = span().months ? B.monthsBefore(now.day, span().months) : days[0];
+        const { days } = book(), rows = rowsOf(points), now = B.lastCurve(rows, days), from = span().months ? B.monthsBefore(now.day, span().months) : days[0];
         const part = B.stretch(rows, days, from, now.day), all = part.rows.flatMap((v) => v.filter(has));
         way = Object.assign(part, { kept, name, points, more, now, terms: points.map(([term]) => term), dec: decimals(points) });
-        if (part.days.length < 2) return;
+        if (part.days.length < 2) { at = 0; when.value = ''; [facts, legend, scale].forEach((x) => x.replaceChildren()); return; }          // nothing of the market before may stand under this one's name
         const low = Math.min(...all), high = Math.max(...all), marks = B.ticks(low, high > low ? high : low + 0.1, 8), size = marks.values.length > 1 ? marks.values[1] - marks.values[0] : high - low || 0.1;
         way.low = Math.floor(low / size + 1e-9) * size; way.high = Math.ceil(high / size - 1e-9) * size;
         if (way.high - way.low < size / 2) way.high = way.low + size;
@@ -209,9 +227,16 @@
         way.most = part.rows.map((v) => { const own = v.filter(has); return own.length ? Math.max(...own) : null; });
         way.slices = B.thin(part.days.length, SLICES);
         at = trip.day ? Math.max(0, B.indexAt(part.days, trip.day)) : 0;
-        slider.max = part.days.length - 1; when.min = part.days[0]; when.max = part.days[part.days.length - 1];
+        slider.max = part.days.length - 1; when.max = part.days[part.days.length - 1];
       }
 
+      /** Goes to a date that was typed or picked.  One that lies before the span widens it to the shortest one that reaches back so far. */
+      function seek(day) {
+        const wide = way.days.length < 2 || day >= way.days[0] ? span() : SPANS.find((s) => s.months && B.monthsBefore(way.now.day, s.months) <= day) || SPANS[SPANS.length - 1];
+        if (wide.id === span().id) { move(Math.max(0, B.indexAt(way.days, day))); return; }
+        view.span = wide.id; trip.day = day;
+        ready();
+      }
       /** Goes to a day of the span, by its number, and stays there when another market is chosen. */
       function move(i) { if (way && way.days.length > 1) { trip.day = way.days[Math.max(0, Math.min(way.days.length - 1, i))]; go(i); } }
       /** Shows a day of the span. */
@@ -233,6 +258,7 @@
         const next = (now) => {
           if (!trip.playing || !box.isConnected) { trip.playing = false; return; }
           const seconds = SPEEDS.find((s) => s.id === trip.speed).seconds, last = way.days.length - 1;
+          if (Math.round(place) !== at) place = at;          // another market was chosen, in which the same day has another number
           if (before !== null) place += (Math.min(100, now - before) / 1000 / seconds) * last;          // a page that was out of sight goes on where it was
           before = now;
           if (Math.round(place) !== at) move(Math.round(place));
@@ -258,6 +284,7 @@
             words.textContent = `보는 날 ${B.longDay(way.days[at])}`;
             v.forEach((k, i) => { moving.v[i] = k; dots[i].setAttribute('visibility', has(k) ? 'visible' : 'hidden'); if (has(k)) dots[i].setAttribute('cy', sheet.y(k)); });
             line.setAttribute('d', B.path(v, null, sheet.x, sheet.y));
+            sheet.again();
           };
           go(at);
         };
@@ -293,14 +320,22 @@
               S.curve(front, seen, 1, way.now.v, colours.now, colours.rim, 1.8);
               S.curve(front, seen, at / last, v, colours.day, colours.rim, 2.4);
             },
-            find(e) { const b = canvas.getBoundingClientRect(), p = S.under(seen.points, e.clientX - b.left, e.clientY - b.top, 18); return p && { i: part[p[3]], j: p[4] }; },
+            /** The day and the tenor under the pointer: a dot of the two curves that lie on top, or else what is seen of the surface there. */
+            find(e) {
+              const b = canvas.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
+              const dots = [at, last].flatMap((i) => way.rows.map((v, j) => has(v[i]) && [...seen.spot(i / last, seen.term(j), v[i]), i, j]).filter(Boolean)), dot = S.nearest(dots, x, y, e.pointerType === 'touch' ? 10 : 7);
+              const p = dot || S.under(seen, x, y, 18);
+              return p && { i: dot ? p[3] : part[p[3]], j: p[4] };
+            },
           };
           hostSolid.replaceChildren(canvas);
           solid.turn();
         };
       });
+      /** As a table: day by day, of more than some three years the last day of each month. */
       function rows() {
-        return kit.grid(['날짜', ...way.terms], way.slices.slice().reverse().map((i) => [B.longDay(way.days[i]), ...way.rows.map((v) => B.number(v[i], way.dec))]));
+        const { days } = way, short = days.length <= ROWS, listed = days.map((_, i) => i).filter((i) => short || i === days.length - 1 || days[i].slice(0, 7) !== days[i + 1].slice(0, 7));
+        return kit.grid([short ? '날짜' : '월말', ...way.terms], listed.reverse().map((i) => [B.longDay(days[i]), ...way.rows.map((v) => B.number(v[i], way.dec))]));
       }
 
       /* turning it: by hand, by key, or to one of the four directions */
@@ -327,16 +362,22 @@
         kit.showTip(B.fullDay(way.days[p.i]), [{ cls: 'kd', value: `${B.number(way.rows[p.j][p.i], way.dec)}%`, name: way.terms[p.j] }], e.clientX, e.clientY);
         return p;
       }
-      canvas.addEventListener('pointerdown', (e) => { if (!e.button) grip = { x: e.clientX, y: e.clientY, turn: trip.turn, tilt: trip.tilt, moved: false }; });
+      canvas.addEventListener('pointerdown', (e) => { if (!e.button && e.isPrimary) grip = { x: e.clientX, y: e.clientY, turn: trip.turn, tilt: trip.tilt, face: trip.face, moved: false }; });
       canvas.addEventListener('pointermove', (e) => {
+        if (!e.isPrimary) return;                      // a second finger: the page is being enlarged
+        if (!e.buttons) grip = null;                   // let go outside the picture
         if (!grip) { if (e.pointerType !== 'touch') show(e); return; }
         const dx = e.clientX - grip.x, dy = e.clientY - grip.y;
         if (!grip.moved && Math.hypot(dx, dy) < 5) return;
         if (!grip.moved) { grip.moved = true; canvas.setPointerCapture(e.pointerId); kit.hideTip(); }
         by(grip.turn - dx * 0.4, e.pointerType === 'touch' ? grip.tilt : grip.tilt + dy * 0.4);          // a finger moving up or down scrolls the page
       });
-      canvas.addEventListener('pointerup', (e) => { if (grip && !grip.moved) { const p = show(e); if (p) { stop(); move(p.i); } } grip = null; });
-      canvas.addEventListener('pointercancel', () => { grip = null; });
+      canvas.addEventListener('pointerup', (e) => { if (!e.isPrimary) return; if (grip && !grip.moved) { const p = show(e); if (p) { stop(); move(p.i); } } grip = null; });
+      canvas.addEventListener('pointercancel', () => {          // the finger scrolls the page or enlarges it: the picture goes back to where it was
+        const face = grip && FACES.find((f) => f.id === grip.face);
+        if (grip && grip.moved) { if (face) turnTo(face); else by(grip.turn, grip.tilt); faces.sync(); }
+        grip = null;
+      });
       canvas.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') kit.hideTip(); });
       canvas.addEventListener('keydown', (e) => {
         const d = { ArrowLeft: [6, 0], ArrowRight: [-6, 0], ArrowUp: [0, -6], ArrowDown: [0, 6] }[e.key];

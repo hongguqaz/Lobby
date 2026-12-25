@@ -48,7 +48,7 @@
 
   /** Draws the box and the surface.  `o`: { width, height, turn, tilt, dark, rows (of each tenor its yields), at (of each day its place between
       0 and 1), terms (names), low, high, levels ([yield, text]), times ([place, text]), ink: { grid, axis, note, line }, font }.  Returns the
-      view, with `points`, where the yields have come to stand: [x, y, distance, day, tenor]. */
+      view for `under`: `spots`, where the yields have come to stand (of each tenor, day by day), and `drawn`, the patches as they were painted. */
   function paint(pen, o) {
     const view = look(o), { spot, far } = view, last = o.terms.length - 1, term = (j) => (last ? j / last : 0.5), near = { time: 1 - far.time, term: 1 - far.term };
     const line = (from, to, colour, size) => { pen.beginPath(); pen.moveTo(from[0], from[1]); pen.lineTo(to[0], to[1]); pen.strokeStyle = colour; pen.lineWidth = size; pen.stroke(); };
@@ -65,8 +65,8 @@
     // the surface
     const colours = shades(o.dark, 64), tint = (v) => colours[Math.max(0, Math.min(63, Math.round((63 * (v - o.low)) / (o.high - o.low))))];
     const spots = o.rows.map((v, j) => v.map((x, k) => (has(x) ? spot(o.at[k], term(j), x) : null)));
-    const marked = new Set(o.times.map(([t]) => o.at.reduce((best, a, k) => (Math.abs(a - t) < Math.abs(o.at[best] - t) ? k : best), 0)));
-    patches(o.rows, o.at.length, far).forEach(([k, i, j]) => {
+    const drawn = patches(o.rows, o.at.length, far), marked = new Set(o.times.map(([t]) => o.at.reduce((best, a, k) => (Math.abs(a - t) < Math.abs(o.at[best] - t) ? k : best), 0)));
+    drawn.forEach(([k, i, j]) => {
       const a = spots[i][k], b = spots[i][k + 1], c = spots[j][k + 1], d = spots[j][k];
       pen.beginPath(); pen.moveTo(a[0], a[1]); pen.lineTo(b[0], b[1]); pen.lineTo(c[0], c[1]); pen.lineTo(d[0], d[1]); pen.closePath();
       pen.fillStyle = pen.strokeStyle = tint((o.rows[i][k] + o.rows[i][k + 1] + o.rows[j][k] + o.rows[j][k + 1]) / 4);
@@ -94,10 +94,11 @@
     if (Math.abs(head[1] - foot[1]) > 40) o.levels.forEach(([v, text]) => { const [x, y] = spot(side[0], side[1], v); write(text, x - 7, y, 'right'); });
     along((m) => spot(near.time, m, o.low), o.terms.map((name, j) => [term(j), name]).reverse());
     along((t) => spot(t, near.term, o.low), o.times.slice().reverse());
+    // where one looks along the tenors each is named at the right end, beside its yield there: the shortest and the longest first
+    const [ax, ay] = spot(near.time, 0, o.low), [bx, by] = spot(near.time, 1, o.low), end = spot(1, 0, o.low)[0] > spot(0, 0, o.low)[0] ? o.at.length - 1 : 0;
+    if (Math.hypot(bx - ax, by - ay) < 40) [0, last, ...o.terms.keys()].forEach((j, n, all) => { const p = all.indexOf(j) === n && spots[j][end]; if (p) write(o.terms[j], p[0] + 8, p[1], 'left'); });
 
-    view.term = term;
-    view.points = spots.flatMap((row, j) => row.map((p, k) => p && [...p, k, j]).filter(Boolean));
-    return view;
+    return Object.assign(view, { term, spots, drawn });
   }
 
   /** One curve on top of the picture, with a rim in the colour of the page so that it stands out from the surface. */
@@ -109,14 +110,27 @@
     at.forEach(([x, y]) => { pen.beginPath(); pen.arc(x, y, size + 1, 0, 7); pen.fillStyle = colour; pen.fill(); pen.strokeStyle = rim; pen.lineWidth = 1.2; pen.stroke(); });
   }
 
-  /** The yield under the pointer: of those within reach the one nearest to the viewer; null if there is none. */
-  function under(points, x, y, reach) {
+  /** The nearest of these points ([x, y, ...]) within reach, of two as near the first; null if there is none. */
+  function nearest(points, x, y, reach) {
     let best = null, least = Infinity;
-    points.forEach((p) => { const d = Math.hypot(p[0] - x, p[1] - y); if (d <= reach && d + 40 * p[2] < least) { least = d + 40 * p[2]; best = p; } });
+    points.forEach((p) => { const d = Math.hypot(p[0] - x, p[1] - y); if (d <= reach && d < least) { least = d; best = p; } });
     return best;
   }
+  /** Whether a place lies in a patch with these corners. */
+  const within = (corners, x, y) => corners.reduce((odd, [ax, ay], i) => { const [bx, by] = corners[(i + 3) % 4]; return (ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !odd : odd; }, false);
 
-  const api = { eye, look, patches, shades, paint, curve, under };
+  /** The yield that is seen at a place of the picture, as [x, y, distance, day, tenor]: a corner of the patch that was painted there last.
+      Beside the surface it is the nearest yield within reach; null if there is none. */
+  function under(view, x, y, reach) {
+    const yields = (list) => list.filter(([j, k]) => view.spots[j][k]).map(([j, k]) => [...view.spots[j][k], k, j]);
+    for (let n = view.drawn.length - 1; n >= 0; n--) {
+      const [k, i, j] = view.drawn[n], corners = [[i, k], [i, k + 1], [j, k + 1], [j, k]];
+      if (within(corners.map(([m, d]) => view.spots[m][d]), x, y)) return nearest(yields(corners), x, y, Infinity);
+    }
+    return nearest(yields(view.spots.flatMap((row, j) => row.map((_, k) => [j, k]))), x, y, reach);
+  }
+
+  const api = { eye, look, patches, shades, paint, curve, nearest, under };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.MarketSurface = api;
 })(typeof window !== 'undefined' ? window : null);

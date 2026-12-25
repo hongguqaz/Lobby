@@ -107,13 +107,14 @@
 
   async function load() {
     const ticket = ++state.ticket;
+    if (!document.documentElement.dataset.gate) { say('화면 파일을 다 받지 못했습니다. 새로 고치세요.', 'bad'); return; }          // start.js or gate.js was lost on the way: no key was asked for
     if (!state.token) {
       $('asof').textContent = '토큰 없음';
       say('이 화면은 비공개 저장소(Drive)의 자료를 직접 읽어 그립니다. Fin Lab 게시판에서 쓰는 GitHub 토큰을 아래에 한 번 넣으면 열립니다. 토큰은 이 브라우저에만 남습니다.', 'warn');
       settings(true);
       return;
     }
-    say('');
+    say(''); asking = null;
     document.body.classList.add('waiting');
     if (!state.board) $('asof').textContent = '자료를 읽는 중…';
     try {
@@ -342,8 +343,9 @@
   /* ------------------------------------------------------------------ the one drawing: lines over equal steps, for days, weeks and tenors */
 
   /** Draws into `host`.  Pictures are made in two steps (see paint): legend first, then a function that draws at the size left.  Returns the
-      sheet and its two scales, for whoever draws more on it.  `reach`: two values that shall be on it as well; `band`: [lowest, highest] of
-      each place, as an area behind the lines; a `quiet` line is only read out, not drawn. */
+      sheet and its two scales, for whoever draws more on it, and `again`, to be called when a line has moved under a read-out that stands.
+      `reach`: two values that shall be on it as well; `band`: [lowest, highest] of each place, as an area behind the lines; a `quiet` line is
+      only read out, not drawn. */
   function plot(host, o) {
     const width = Math.max(o.narrow || 240, Math.floor(o.width)), height = Math.max(o.least || LEAST, Math.floor(o.height || 0));
     const all = o.lines.flatMap((l) => l.v.filter(has)).concat(o.reach || []);
@@ -404,9 +406,9 @@
     const rule = draw('line', { y1: top, y2: floor }), dots = o.lines.map((l) => draw('circle', { class: `dot ${l.cls}`, r: 4 }));
     const cross = draw('g', { class: 'cross', visibility: 'hidden' }, rule, dots);
     svg.append(cross, draw('rect', { class: 'hit', x: left, y: 0, width: inner, height }));
-    let at = o.count - 1;
-    function point(i, px, py) {
-      at = Math.max(0, Math.min(o.count - 1, i));
+    let at = o.count - 1, held = [];
+    function point(i, px, py, moving) {
+      at = Math.max(0, Math.min(o.count - 1, i)); held = [px, py];
       hideTip();
       rule.setAttribute('x1', x(at)); rule.setAttribute('x2', x(at));
       const rows = o.lines.map((l, k) => {
@@ -417,7 +419,7 @@
       }).sort((a, b) => b.order - a.order);
       cross.setAttribute('visibility', 'visible');
       const box = svg.getBoundingClientRect();
-      tip.setAttribute('aria-live', has(px) ? 'off' : 'polite');          // read out for the keys, not for every movement of a mouse
+      tip.setAttribute('aria-live', has(px) || moving ? 'off' : 'polite');          // read out for the keys, not for every movement of a mouse or of a line
       showTip(o.title(at), rows, has(px) ? px : box.left + x(at), has(py) ? py : box.top + height / 2);
     }
     const nearest = (e) => Math.round((e.clientX - svg.getBoundingClientRect().left - left) / step - (o.bars ? 0.5 : 0));
@@ -434,7 +436,7 @@
       point(to);
     });
     host.replaceChildren(svg);
-    return { svg, x, y };
+    return { svg, x, y, again: () => { if (cross.getAttribute('visibility') === 'visible') point(at, ...held, true); } };
   }
 
   /** The columns that point one way, as one shape: each from the zero line to its value, a little air between them where there is room. */
@@ -446,7 +448,7 @@
   /** Names of the lines with their last value.  Pointing at a name brings its line forward. */
   function legendOf(box, lines, host) {
     box.replaceChildren(...(lines.length < 2 ? [] : lines.map((l) => {
-      const bring = (on) => host.querySelectorAll('[data-line]').forEach((p) => p.classList.toggle('faint', on && p.dataset.line !== l.name));
+      const bring = (on) => host.querySelectorAll('[data-line]').forEach((p) => p.classList.toggle('faint', on && !p.classList.contains(l.cls)));          // by its colour, which no other line of a chart has
       return el(l.open ? 'button' : 'span', { type: l.open && 'button', class: 'entry', onpointerenter: () => bring(true), onpointerleave: () => bring(false), onfocus: (e) => bring(e.target.matches(':focus-visible')), onblur: () => bring(false), onclick: l.open },
         el('i', { class: `key ${l.cls}` }), el('span', { text: l.name }), l.last && el('b', { text: l.last }));
     })));

@@ -38,6 +38,8 @@
   }
 
   const has = (x) => x !== null && x !== undefined;
+  /** Position of the last value; -1 if there is none. */
+  function lastOf(v) { let i = v.length - 1; while (i >= 0 && !has(v[i])) i--; return i; }
 
   /** Position of the last value at or before position i that is no more than `within` days older; -1 if there is none. */
   function valueAt(v, days, i, within) {
@@ -104,8 +106,7 @@
       two contracts are not compared at all; a change across a new benchmark bond, or a new nearest contract of oil and gold, is given but
       not measured against the usual. */
   function reading(s, days) {
-    let last = s.v.length - 1;
-    while (last >= 0 && !has(s.v[last])) last--;
+    const last = lastOf(s.v);
     if (last < 0) return { day: '', value: null, changes: {}, times: {}, turned: {}, sums: {}, step: null, low: null, high: null };
     const day = days[last], value = s.v[last], sd = usual(s, days), [kind, turns] = s.turns || ['', []], contract = kind === CONTRACT;
     const at = (d) => valueAt(s.v, days, indexAt(days, d), STALE);
@@ -140,6 +141,9 @@
     const own = Math.max(-1, ...rows.map((v) => valueAt(v, days, indexAt(days, day), STALE)));
     return { day: own < 0 ? '' : days[own], v: rows.map((v) => { const k = valueAt(v, days, own, NEAR); return k < 0 ? null : v[k]; }) };
   }
+
+  /** The newest curve there is, however long ago that was: a market whose source is late keeps its place, with its day beside it. */
+  const lastCurve = (rows, days) => curveAt(rows, days, days[Math.max(0, ...rows.map(lastOf))]);
 
   /** The curves from one day to another, each of its own day alone; days with fewer than two tenors are left out. */
   function stretch(rows, days, from, to) {
@@ -249,7 +253,7 @@
     return { days: file.days.slice(0, early).concat(daily.days), series: out };
   }
 
-  const api = { RANGES, BASES, SINCE, FORMAT, daysBefore, monthsBefore, indexAt, valueAt, number, change, signed, usual, reading, rebase, ticks, dayTicks, path, spread, verify, unfold, unroll, sinceDay, curveAt, stretch, thin, moveDecimals, moveUnit, shortDay, longDay, fullDay };
+  const api = { RANGES, BASES, SINCE, FORMAT, daysBefore, monthsBefore, indexAt, valueAt, number, change, signed, usual, reading, rebase, ticks, dayTicks, path, spread, verify, unfold, unroll, sinceDay, curveAt, lastCurve, stretch, thin, moveDecimals, moveUnit, shortDay, longDay, fullDay };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.MarketBoard = api;
 })(typeof window !== 'undefined' ? window : null);

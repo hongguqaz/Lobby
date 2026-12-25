@@ -6,4 +6,5 @@
     if (theme === 'light' || theme === 'dark') document.documentElement.setAttribute('data-theme', theme);
   } catch (e) { /* no storage */ }
   LobbyGate.require('market-board-facade', 'Market Board Facade');
+  document.documentElement.dataset.gate = 'asked';          // without this mark board.js reads nothing
 })();

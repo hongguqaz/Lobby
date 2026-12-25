@@ -36,6 +36,8 @@ jobs:
         run: node fin-lab/reports/test-board.mjs
       - name: Market board tests
         run: node market-board-facade/test-board.mjs
+      - name: The site can be put together
+        run: bash scripts/assemble_site.sh
 
   deploy:
     needs: check
@@ -47,8 +49,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Assemble the static site
-        run: |
-          rsync -a --exclude .git --exclude .github --exclude scripts --exclude README.md --exclude site ./ site/
+        run: bash scripts/assemble_site.sh
       # The workflow token cannot switch Pages on by itself, so check first and
       # skip the deployment with a warning until it has been enabled once.
       - name: Check that GitHub Pages is enabled
