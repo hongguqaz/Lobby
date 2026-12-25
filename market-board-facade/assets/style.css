@@ -147,7 +147,7 @@ h1 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -0.01em; }
 .versus tbody:last-child .group th { padding-top: 10px; } .when, .versus tbody th { white-space: nowrap; } .versus thead small { white-space: normal; }
 .solid { display: block; cursor: grab; touch-action: pan-y pinch-zoom; border-radius: 4px; outline-offset: -2px; } .solid:active { cursor: grabbing; } .solid:focus:not(:focus-visible) { outline: none; }
 .tints { display: inline-block; width: 120px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-inline: 4px; }
-.journey .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-bottom: 8px; } .journey .row .choice { margin: 0; } .journey .row .facts { flex: 1 1 320px; margin: 0; font-variant-numeric: tabular-nums; }
+.journey .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-bottom: 8px; } .journey .row .choice { margin: 0; } .journey .row .facts { flex: 1 1 320px; margin: 0; font-variant-numeric: tabular-nums; } .facts span { white-space: nowrap; }
 .journey .key.kd + span { min-width: 9.4em; }          /* the widest date: the legend keeps its lines while the days go by */
 .journey .time { flex-wrap: nowrap; gap: 8px; margin: 10px 0; } .play { min-width: 84px; white-space: nowrap; }
 .slider { flex: 1 1 auto; min-width: 60px; height: 28px; margin: 0; -webkit-appearance: none; appearance: none; background: none; cursor: pointer; border-radius: 8px; --way: linear-gradient(90deg, var(--s2) var(--at, 0%), var(--axis) var(--at, 0%)); }

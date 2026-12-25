@@ -190,8 +190,8 @@
 
     /** The way of one market's curve through time: a slider, a flat chart of the day it stands on, and all days as a solid. */
     function journey(block) {
-      let way = null, at = 0, flat = null, solid = null, frame = 0, grip = null;
-      const key = `${kit.keyOf(block)}/journey`, open = () => state.tables.has(key);
+      let way = null, at = 0, flat = null, solid = null, frame = 0, grip = null, home = null;          // home: the span from before someone went into the date field; null while nobody is in it
+      const key = `${kit.keyOf(block)}/journey`, open = () => state.tables.has(key), due = () => !!span().long && !state.curves;          // due: the older days are on their way, `way` still holds the span before
 
       const canvas = el('canvas', { class: 'solid', tabindex: '0', role: 'img' }), stage = document.createElement('canvas');
       const hostSolid = el('div', { class: 'plot tall' }), hostFlat = el('div', { class: 'plot tall' }), legend = el('div', { class: 'legend' }), scale = el('div', { class: 'legend' });
@@ -199,7 +199,7 @@
       const slider = el('input', { type: 'range', class: 'slider', min: 0, step: 1, 'aria-label': '보는 날', oninput: () => { stop(); move(+slider.value); } });
       const button = el('button', { type: 'button', class: 'main play', onclick: () => (trip.playing ? stop() : play()) });
       const step = (n, text, words) => el('button', { type: 'button', class: 'quiet', text, 'aria-label': words, title: words, onclick: () => { stop(); move(at + n); } });
-      const when = el('input', { type: 'date', class: 'date', min: FIRST, 'aria-label': '보는 날짜', onchange: () => { if (way && isDay(when.value)) { stop(); seek(when.value); } }, onblur: () => { if (way) when.value = way.days[at] || ''; } });
+      const when = el('input', { type: 'date', class: 'date', min: FIRST, 'aria-label': '보는 날짜', onfocus: () => { home = span(); }, onchange: () => { if (way && isDay(when.value)) { stop(); seek(when.value); } }, onblur: () => { home = null; if (way) when.value = way.days[at] || ''; } });
       const facts = el('p', { class: 'facts' }), take = el('button', { type: 'button', class: 'quiet', text: '이 날짜를 비교에 넣기', onclick: () => { if (way.days.length < 2) return; view.day = way.days[at]; if (view.since.includes('day')) ready(); else if (view.since.includes('')) toggle('day', true); else { view.since[SLOTS - 1] = 'day'; ready(); } } });
       const spans = radio('span', { text: '기간', shown: true }, SPANS, () => span().id, (id) => { stop(); view.span = id; trip.day = ''; ready(); });
       const faces = radio('face', { text: '보는 방향', shown: true }, FACES, () => trip.face, (id) => turnTo(FACES.find((f) => f.id === id)));
@@ -227,13 +227,14 @@
         way.most = part.rows.map((v) => { const own = v.filter(has); return own.length ? Math.max(...own) : null; });
         way.slices = B.thin(part.days.length, SLICES);
         at = trip.day ? Math.max(0, B.indexAt(part.days, trip.day)) : 0;
-        slider.max = part.days.length - 1; when.max = part.days[part.days.length - 1];
+        slider.max = part.days.length - 1;
+        if (when.max !== part.days[part.days.length - 1]) when.max = part.days[part.days.length - 1];          // set again, it throws out who is typing
       }
 
       /** Goes to a date that was typed or picked.  One that lies before the span widens it to the shortest one that reaches back so far. */
       function seek(day) {
-        const wide = way.days.length < 2 || day >= way.days[0] ? span() : SPANS.find((s) => s.months && B.monthsBefore(way.now.day, s.months) <= day) || SPANS[SPANS.length - 1];
-        if (wide.id === span().id) { move(Math.max(0, B.indexAt(way.days, day))); return; }
+        const wide = way.days.length < 2 ? span() : SPANS.slice(SPANS.indexOf(home || span())).find((s) => !s.months || B.monthsBefore(way.now.day, s.months) <= day);
+        if (wide.id === span().id && !due()) { move(Math.max(0, B.indexAt(way.days, day))); return; }
         view.span = wide.id; trip.day = day;
         ready();
       }
@@ -245,18 +246,20 @@
         at = Math.max(0, Math.min(way.days.length - 1, i));
         const day = way.days[at], v = way.rows.map((row) => row[at]), gap = ([words, a, b]) => has(v[a]) && has(v[b]) && `${words} ${B.number(100 * (v[b] - v[a]), 1)}bp`, one = way.more.slopes[0][2];
         slider.value = at; slider.style.setProperty('--at', `${(100 * at) / (way.days.length - 1)}%`); slider.setAttribute('aria-valuetext', B.fullDay(day));
-        if (document.activeElement !== when) when.value = day;
-        facts.textContent = [B.fullDay(day), has(v[one]) && `${way.terms[one]} ${B.number(v[one], way.dec)}%`, ...way.more.slopes.map(gap)].filter(Boolean).join(' · ');
+        if (!home) when.value = day;          // document.activeElement will not do: between year, month and day it is the page's body for a moment
+        const told = [B.fullDay(day), has(v[one]) && `${way.terms[one]} ${B.number(v[one], way.dec)}%`, ...way.more.slopes.map(gap)].filter(Boolean);
+        facts.replaceChildren(...told.flatMap((text, i) => (i ? [' · ', el('span', { text })] : [el('span', { text })])));
         if (flat) flat(v);
         if (solid) solid.front(v);
       }
       function play() {
         if (!way || way.days.length < 2) return;
-        if (at >= way.days.length - 1) move(0);
+        if (at >= way.days.length - 1 && !due()) move(0);
         trip.playing = true; say();
         let place = at, before = null;
         const next = (now) => {
           if (!trip.playing || !box.isConnected) { trip.playing = false; return; }
+          if (due()) { before = null; requestAnimationFrame(next); return; }          // it sets off when the older days are here
           const seconds = SPEEDS.find((s) => s.id === trip.speed).seconds, last = way.days.length - 1;
           if (Math.round(place) !== at) place = at;          // another market was chosen, in which the same day has another number
           if (before !== null) place += (Math.min(100, now - before) / 1000 / seconds) * last;          // a page that was out of sight goes on where it was
