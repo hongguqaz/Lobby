@@ -1,11 +1,11 @@
-/* Market Board Facade - tests of the arithmetic behind the board.  Every number here is made up, and must be: this repository is public
+/* Market Board Facade - tests of the arithmetic behind the board and of its solid.  Every number here is made up, and must be: this repository is public
    and the values of the market database are not.  Hence sevens: nothing on the board stands at 77.
    Run: node market-board-facade/test-board.mjs   (from the Lobby repository root, Node 18+) */
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const B = require('./assets/core.js');
+const B = require('./assets/core.js'), S = require('./assets/surface.js');
 
 let passed = 0;
 function test(name, fn) {
@@ -166,6 +166,83 @@ test('the files: another format is refused, a weekly series is put in its place'
   assert.throws(() => B.verify({ format: B.FORMAT + 1, days: ['2026-12-23'], series: {} }, 'days'), /형식/);
   assert.throws(() => B.verify({ format: B.FORMAT, days: [], series: {} }, 'days'), /비어/);
   assert.deepEqual(B.unfold({ weeks: ['a', 'b', 'c', 'd'], series: { x: { from: 2, v: [1, 2] } } }), { days: ['a', 'b', 'c', 'd'], series: { x: [null, null, 1, 2] } });
+});
+
+test('sinceDay: a week, one, three and twelve months, the end of the last quarter and of the last year, a day of one\'s choice', () => {
+  const all = (day) => B.SINCE.map((s) => B.sinceDay(s.id, day, '2007-07-06'));
+  assert.deepEqual(all('2026-12-24'), ['2026-12-17', '2026-11-24', '2026-09-24', '2025-12-24', '2026-09-30', '2025-12-31', '2007-07-06']);
+  assert.deepEqual(all('2027-01-04'), ['2026-12-28', '2026-12-04', '2026-10-04', '2026-01-04', '2026-12-31', '2026-12-31', '2007-07-06']);
+  assert.deepEqual(all('2026-03-31').slice(1, 6), ['2026-02-28', '2025-12-31', '2025-03-31', '2025-12-31', '2025-12-31']);
+  assert.deepEqual(['2028-04-01', '2028-07-01', '2028-10-31'].map((d) => B.sinceDay('qe', d)), ['2028-03-31', '2028-06-30', '2028-09-30']);
+});
+
+/** A day of December 2026. */
+const dec = (n) => `2026-12-${`${n}`.padStart(2, '0')}`;
+
+test('curveAt: the last curve up to a day; a tenor some days behind belongs to it, one that has stopped does not', () => {
+  const days = weekdays(dec(1), dec(31)), upTo = (day) => days.map((d, i) => (d <= day ? 7 + i : null)), v = (day) => 7 + days.indexOf(day);
+  const rows = [upTo(dec(23)), upTo(dec(21)), upTo(dec(10)), days.map((d) => (d > dec(28) ? 70 : null))];
+  assert.deepEqual(B.curveAt(rows, days, dec(25)), { day: dec(23), v: [v(dec(23)), v(dec(21)), null, null] });
+  assert.deepEqual(B.curveAt(rows, days, dec(13)), { day: dec(11), v: [v(dec(11)), v(dec(11)), v(dec(10)), null] });          // a Sunday
+  assert.deepEqual(B.curveAt(rows, days, dec(31)), { day: dec(31), v: [null, null, null, 70] });
+  assert.deepEqual(B.curveAt(rows, days, '2026-11-30'), { day: '', v: [null, null, null, null] });
+  assert.deepEqual(B.curveAt([rows[2]], days, dec(31)), { day: '', v: [null] });          // three weeks old: no curve any more
+});
+
+test('stretch and thin: days with a curve, and as many of them as are asked for, the first and the last among them', () => {
+  const days = weekdays(dec(14), dec(18)), rows = [[7, 70, null, 7, 77], [null, 71, null, 8, null], [9, 72, 73, null, 79]];
+  assert.deepEqual(B.stretch(rows, days, dec(12), dec(31)), { days: [days[0], days[1], days[3], days[4]], rows: [[7, 70, 7, 77], [null, 71, 8, null], [9, 72, null, 79]] });
+  assert.deepEqual(B.stretch(rows, days, days[1], days[3]).days, [days[1], days[3]]);
+  assert.deepEqual(B.stretch(rows, days, '2027-01-01', '2027-02-01').days, []);
+  assert.deepEqual([B.thin(4, 7), B.thin(71, 8), B.thin(0, 7)], [[0, 1, 2, 3], [0, 10, 20, 30, 40, 50, 60, 70], []]);
+  const many = B.thin(7070, 177);
+  assert.deepEqual([many.length, many[0], many[176]], [177, 0, 7069]); assert.ok(many.every((k, i) => !i || k > many[i - 1]));
+});
+
+test('unroll: the steps are added up; from the first day of the board on its own numbers stand', () => {
+  const days = weekdays(dec(14), dec(23)), steps = (s) => ({ days, series: { a: s, unknown: { from: 0, scale: 0, v: [7] } } });
+  const daily = { days: days.slice(4), series: { a: [77, null, 78, 79] } };
+  assert.deepEqual(B.unroll(steps({ from: 1, scale: 2, v: [777, -7, null, 7, 7, 7, 7] }), daily), { days, series: { a: [null, 7.77, 7.7, null, 77, null, 78, 79] } });
+  assert.deepEqual(B.unroll(steps({ from: 5, scale: 1, v: [70, 1, 1] }), daily).series.a, [null, null, null, null, 77, null, 78, 79]);          // begun lately
+  const same = B.unroll(steps({ from: 0, scale: 3, v: [70007, 70, 700, -7, 1, 1, 1, 1] }), { days: [dec(24)], series: { a: [7] } });
+  assert.deepEqual(same.series.a, [70.007, 70.077, 70.777, 70.77, 70.771, 70.772, 70.773, 70.774, 7]);          // exact: whole numbers are added, then divided once
+});
+
+test('the solid: a graph through time from the front, of the curves from the side, a map from above, and never off its sheet', () => {
+  const sheet = { width: 700, height: 370, low: 7, high: 77 }, even = (f) => { near(f(0.5) - f(0), f(1) - f(0.5), 1e-6); return f(1) - f(0); };
+  const from = (turn, tilt) => { const { spot } = S.look({ ...sheet, turn, tilt }), step = (k) => [even((t) => spot(t, 0.3, 27)[k]), even((m) => spot(0.7, m, 27)[k]), even((v) => spot(0.7, 0.3, 7 + 70 * v)[k])]; return [step(0), step(1)].map((s) => s.map((x) => (Math.abs(x) < 1e-6 ? 0 : Math.sign(x)))); };
+  assert.deepEqual(from(0, 0), [[1, 0, 0], [0, 0, -1]]);          // to the right: time; upwards: the yield
+  assert.deepEqual(from(90, 0), [[0, 1, 0], [0, 0, -1]]);          // to the right: tenors
+  assert.deepEqual(from(0, 90), [[1, 0, 0], [0, -1, 0]]);          // upwards: tenors
+  for (let turn = 0; turn < 360; turn += 15) for (let tilt = 0; tilt <= 90; tilt += 15) {
+    const { spot, far } = S.look({ ...sheet, turn, tilt }), ends = [0, 1], corners = ends.flatMap((t) => ends.flatMap((m) => [7, 77].map((v) => spot(t, m, v))));
+    assert.ok(corners.every(([x, y]) => x >= 0 && x <= 700 && y >= 0 && y <= 370), `${turn} ${tilt}`);
+    assert.ok(ends.every((t) => ends.every((m) => spot(far.time, far.term, 7)[2] >= spot(t, m, 7)[2] - 1e-9)), `${turn} ${tilt}: another corner is farther away`);
+  }
+});
+
+test('the patches: from far to near, over a missing tenor to the next one, none where a day has no neighbour', () => {
+  const full = [[7, 7, 7], [7, 7, 7], [7, 7, 7]];
+  assert.deepEqual(S.patches(full, 3, { time: 0, term: 1 }), [[0, 1, 2], [0, 0, 1], [1, 1, 2], [1, 0, 1]]);
+  assert.deepEqual(S.patches(full, 3, { time: 1, term: 0 }), [[1, 0, 1], [1, 1, 2], [0, 0, 1], [0, 1, 2]]);
+  assert.deepEqual(S.patches([[7, 7, 7], [7, null, 7], [7, 7, 7]], 3, { time: 0, term: 0 }), [[0, 0, 2], [1, 0, 2]]);
+  assert.deepEqual(S.patches([[7, 7, null], [7, 7, 7]], 3, { time: 0, term: 0 }), [[0, 0, 1]]);
+});
+
+test('the painted solid: every yield has its point, words stay on the sheet, colours run one way', () => {
+  const said = [], pen = new Proxy({}, { get: (o, k) => (k === 'measureText' ? (t) => ({ width: 7 * t.length }) : k === 'fillText' ? (t, x, y) => said.push([t, x, y]) : k in o ? o[k] : () => {}) });
+  const o = { width: 700, height: 370, dark: false, rows: [[7, 17, 27], [17, null, 37], [27, 37, 77]], at: [0, 0.5, 1], terms: ['1y', '2y', '3y'], low: 7, high: 77, levels: [[7, '7'], [42, '42'], [77, '77']], times: [[0.2, '2007'], [0.7, '2008']], ink: {}, font: 'serif' };
+  const view = S.paint(pen, { ...o, turn: 32, tilt: 24 });
+  assert.deepEqual(view.points.map((p) => p.slice(3)), [[0, 0], [1, 0], [2, 0], [0, 1], [2, 1], [0, 2], [1, 2], [2, 2]]);
+  assert.deepEqual(view.points[4].slice(0, 3), view.spot(1, 0.5, 37));
+  assert.deepEqual(said.map((t) => t[0]).sort(), ['1y', '2007', '2008', '2y', '3y', '42', '7', '77']); assert.ok(said.every(([t, x, y]) => x >= 0 && x + 7 * t.length <= 700 && y > 0 && y < 370));
+  const light = (c) => c.match(/\d+/g).reduce((a, b) => a + +b, 0), falling = S.shades(false, 77).map(light), rising = S.shades(true, 77).map(light);
+  assert.ok(falling.every((x, i) => !i || x < falling[i - 1])); assert.deepEqual(rising, falling.slice().reverse());
+});
+
+test('under: the nearest to the viewer of the points within reach', () => {
+  const points = [[70, 70, 0.7, 1, 1], [77, 70, -0.7, 2, 2], [170, 70, 0, 3, 3]];
+  assert.equal(S.under(points, 71, 70, 17), points[1]); assert.equal(S.under(points, 160, 70, 17), points[2]); assert.equal(S.under(points, 120, 70, 17), null);
 });
 
 console.log(`${passed} tests passed`);

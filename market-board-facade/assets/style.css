@@ -66,7 +66,7 @@ h1 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -0.01em; }
 .choice { display: flex; align-items: center; gap: 0; border: 0; margin: 0; padding: 0; min-width: 0; }
 .choice legend { float: left; padding: 0; margin-right: 10px; font-size: 12px; color: var(--note); white-space: nowrap; }
 .choice label { position: relative; cursor: pointer; }
-.choice input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.choice label input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
 .choice label span { display: block; font-size: 12px; padding: 4px 10px; color: var(--ink-2); border: 1px solid var(--border); margin-left: -1px; white-space: nowrap; }
 .choice label:first-of-type span { border-radius: 8px 0 0 8px; } .choice label:last-of-type span { border-radius: 0 8px 8px 0; }
 .choice label:hover span { color: var(--ink); }
@@ -127,6 +127,33 @@ h1 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -0.01em; }
 .tip div { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .tip b { font-variant-numeric: tabular-nums; } .tip span { color: var(--ink-2); white-space: normal; } .tip small { color: var(--note); }
 
+/* ---------- yield curves: the newest in the ink of the page, each comparison in the colour and the stroke of its slot, the day travelled to in orange */
+.curves { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; transition: opacity 0.15s; } .curves.waiting { opacity: 0.45; }
+.k0 { --c: var(--ink); } .k1 { --c: var(--s7); } .k2 { --c: var(--s6); } .k3 { --c: var(--s5); } .k4 { --c: var(--s4); } .kd { --c: var(--s2); }
+.line.k0, .line.kd { stroke-width: 2.5; } .line.k2 { stroke-dasharray: 7 4; } .line.k3 { stroke-dasharray: 2 4; } .line.k4 { stroke-dasharray: 9 4 2 4; }
+.key.k2 { border-top-style: dashed; } .key.k3 { border-top-style: dotted; } .key.k4 { width: 18px; height: 3px; border: 0; background: linear-gradient(90deg, var(--c) 8px, transparent 8px 11px, var(--c) 11px 14px, transparent 14px); }
+.area { fill: var(--ink); opacity: 0.08; } .key.area { height: 10px; border: 0; background: var(--ink); opacity: 0.16; }
+.choice.many { flex-wrap: wrap; gap: 4px; } .choice.many legend { margin-right: 6px; } .choice.many label span { margin-left: 0; border-radius: 8px; }
+.choice :disabled { cursor: not-allowed; } .choice :disabled + span { opacity: 0.5; }
+.date { font-size: 12px; font-variant-numeric: tabular-nums; background: var(--surface); border: 1px solid var(--axis); border-radius: 8px; padding: 3px 8px; min-width: 0; }
+.check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); cursor: pointer; white-space: nowrap; } .check input { margin: 0; accent-color: var(--accent); }
+.minis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 20px; }
+.mini { min-width: 0; } .mini .plot { min-height: 150px; cursor: pointer; }
+.mini-head { display: flex; width: 100%; align-items: baseline; gap: 8px; background: none; border: 0; border-radius: 6px; padding: 3px 6px; cursor: pointer; text-align: left; }
+.mini-head:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); } .mini-head[aria-pressed="true"] { background: var(--accent-soft); } .mini-head[aria-pressed="true"] .day { color: var(--ink); }
+.halves { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px 24px; align-items: start; } .halves > .plot { height: 100%; max-height: 480px; }
+.plot.tall { min-height: 300px; } .journey .plot.tall { height: 380px; }
+.versus thead small, .versus td small { display: block; font-size: 11px; font-weight: 500; color: var(--note); } .versus thead .key { margin-right: 5px; vertical-align: middle; } .versus tbody :is(th, td) { padding-block: 4px; line-height: 1.25; } .versus .sheet .star { margin-right: 0; }
+.versus tbody:last-child .group th { padding-top: 10px; } .when, .versus tbody th { white-space: nowrap; } .versus thead small { white-space: normal; }
+.solid { display: block; cursor: grab; touch-action: pan-y; border-radius: 4px; outline-offset: -2px; } .solid:active { cursor: grabbing; } .solid:focus:not(:focus-visible) { outline: none; }
+.tints { display: inline-block; width: 120px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-inline: 4px; }
+.journey .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-bottom: 8px; } .journey .row .choice { margin: 0; } .journey .row .facts { flex: 1 1 320px; margin: 0; font-variant-numeric: tabular-nums; }
+.journey .time { flex-wrap: nowrap; gap: 8px; margin: 10px 0; } .play { min-width: 84px; white-space: nowrap; }
+.slider { flex: 1 1 auto; min-width: 60px; height: 28px; margin: 0; appearance: none; background: none; cursor: pointer; border-radius: 8px; --way: linear-gradient(90deg, var(--s2) var(--at, 0%), var(--axis) var(--at, 0%)); }
+.slider::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--way); } .slider::-moz-range-track { height: 4px; border-radius: 2px; background: var(--way); }
+.slider::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%; border: 0; background: var(--s2); box-shadow: 0 0 0 2px var(--surface); } .slider::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; border: 0; background: var(--s2); box-shadow: 0 0 0 2px var(--surface); }
+@container (max-width: 550px) { .journey .time { flex-wrap: wrap; } .slider { order: 9; flex-basis: 100%; } .time .date { margin-left: auto; } .versus thead .key { display: block; margin: 0 0 4px auto; } }
+
 /* ---------- tables */
 table { border-collapse: collapse; width: 100%; font-size: 13px; }
 th, td { padding: 6px 9px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--grid); font-weight: 400; }
@@ -177,6 +204,7 @@ tbody th { position: sticky; left: 0; background: var(--surface); }
 @container (max-width: 430px) { .room-2, .track { display: none; } tbody th { white-space: normal; } }
 @container (max-width: 400px) { .room-1 { display: none; } table { font-size: 12px; } .card .sheet :is(th, td):not(:first-child, :last-child) { padding-inline: 4px; } .matrix td.cell button { padding-inline: 2px; } .matrix thead th.num { padding-inline: 2px; } .cell span { font-size: 10px; } }
 @container (max-width: 325px) { table { font-size: 11px; } .card .sheet :is(th, td):not(:first-child, :last-child) { padding-inline: 2px; } .matrix td.cell button { padding-inline: 1px; } }          /* the small phones */
+@container (max-width: 345px) { .versus table { font-size: 11px; } .card.versus .sheet tr > :first-child { padding-right: 3px; } .card.versus .sheet :is(th, td):not(:first-child, :last-child) { padding-inline: 2px; } }          /* seven columns with four comparisons */
 
 /* ---------- one series */
 .detail { width: min(860px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; background: var(--surface); color: var(--ink); }
@@ -194,7 +222,7 @@ footer { margin-top: 26px; font-size: 12px; color: var(--note); max-width: 130ch
 footer p { margin: 0 0 6px; }
 
 @media (max-width: 1080px) { .tiles .row { grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); } }
-@media (max-width: 900px) { .blocks { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 900px) { .blocks { grid-template-columns: minmax(0, 1fr); } .minis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; } .halves { grid-template-columns: minmax(0, 1fr); } .journey .plot.tall { height: 300px; } }
 @media (max-width: 560px) {
   .wrap { padding-inline: 14px; }
   .bar { margin-inline: -14px; padding-inline: 14px; }
@@ -203,12 +231,15 @@ footer p { margin: 0 0 6px; }
   .choice legend { margin-right: 7px; font-size: 11px; } .more { display: none; }
   .filters .choice { overflow-x: auto; }
   .choice label span { padding-inline: 6.5px; }
+  .choice.many { gap: 4px 3px; } .choice.many legend { position: absolute; clip-path: inset(50%); } .choice.many label span { padding-inline: 5.5px; }
+  .journey .plot.tall { height: 270px; min-height: 270px; }
   .card { padding: 12px 12px 10px; }
   .detail { padding: 14px; }
 }
-@media (prefers-reduced-motion: reduce) { .blocks { transition: none; } }
+@media (pointer: coarse) { .date { font-size: 16px; } .slider { height: 40px; } }          /* a phone enlarges the page for a field with smaller letters */
+@media (prefers-reduced-motion: reduce) { .blocks, .curves { transition: none; } }
 @media print {
   .bar, .actions, .quiet, .settings { display: none; }
   .blocks { display: block; } .card, .tiles { break-inside: avoid; margin-bottom: 12px; }
-  .chart { max-width: 100%; height: auto; } .scroll { overflow: visible; } table { font-size: 10px; } th, td { padding-inline: 5px; }
+  .chart, .solid { max-width: 100% !important; height: auto !important; } .time, .journey .choice { display: none; } .scroll { overflow: visible; } table { font-size: 10px; } th, td { padding-inline: 5px; }
 }

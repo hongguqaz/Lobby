@@ -5,10 +5,10 @@
    hotspot/plate: where the room sits in the painting, on a 1600 x 900 grid;
    move them if assets/img/castle.jpg is composed differently. */
 window.LOBBY_ROOMS = [
-  { id: 'market-board-facade', hotspot: { x: 738, y: 500, w: 124, h: 164 }, plate: { x: 800, y: 682 }, name: 'Market Board Facade', folder: 'market-board-facade/', locked: false,
+  { id: 'market-board-facade', hotspot: { x: 738, y: 500, w: 124, h: 164 }, plate: { x: 800, y: 682 }, name: 'Market Board Facade', folder: 'market-board-facade/', locked: true,
     place: 'the main gate',
     summary: 'The daily market board: rates, credit, swaps, currencies and equities, renewed every day from the private market database. For viewing only.',
-    why: 'On the facade because the market is what one looks at first. The numbers need a token.' },
+    why: 'On the facade because the market is what one looks at first. The numbers need a token besides the key.' },
   { id: 'fin-lab', hotspot: { x: 390, y: 532, w: 180, h: 82 }, plate: { x: 480, y: 524 }, name: 'Fin Lab', folder: 'fin-lab/', locked: true,
     place: 'west wing, ground floor',
     summary: 'Market commentary and analyst reports, accumulated over time, with the FixC report and Daily Picks boards.',

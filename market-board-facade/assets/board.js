@@ -1,16 +1,18 @@
 /* Market Board Facade - Lobby.  The daily market board, for viewing only.
 
    This page is a drawing machine without a single number in it.  Everything on the board (series, order, names, remarks) comes
-   from two files that the market database in the private Drive repository writes every day beside its raw data:
+   from three files that the market database in the private Drive repository writes every day beside its raw data:
 
      market-board-facade/data/market/board/board.json     what stands on the board, with some thirteen months of daily values
      market-board-facade/data/market/board/history.json   the same series week by week since 2000, read when a long range is chosen
+     market-board-facade/data/market/board/curves.json    every day since 2000 of the yield curves, read when an early day of them is asked for
 
    It reads them through the GitHub API with a token kept in this browser only (localStorage key ds.github.token, the one the Fin Lab
    boards use) and holds them in memory: nothing is copied into Lobby, and nothing of the data stays in the browser once the page is
    closed.  Without a token that may read the private repository there are no numbers to see.
 
-   To change what the board shows, edit marketdb/board_plan.py in Drive, not this file.  The arithmetic is in core.js. */
+   To change what the board shows, edit marketdb/board_plan.py in Drive, not this file.  The arithmetic is in core.js, the tab of the
+   yield curves in curves.js and surface.js. */
 (function () {
   'use strict';
 
@@ -61,7 +63,7 @@
   const state = {
     token: visible(recall(KEYS.token, '')), config: Object.assign({}, DEFAULTS, recall(KEYS.config, {})),
     view: Object.assign({ range: '1y', base: 'd' }, recall(KEYS.view, {})),
-    board: null, daily: null, weekly: null, readings: {}, tab: '', tables: new Set(), picked: {}, charts: [], ticket: 0, read: 0,
+    board: null, daily: null, weekly: null, curves: null, readings: {}, tab: '', tables: new Set(), picked: {}, charts: [], ticket: 0, read: 0,
   };
   const range = () => B.RANGES.find((r) => r.id === state.view.range) || B.RANGES[3];
   const base = () => B.BASES.find((b) => b.id === state.view.base) || B.BASES[0];
@@ -134,7 +136,7 @@
 
   function take(board) {
     state.board = board;
-    state.weekly = null;
+    state.weekly = state.curves = asking = null;
     state.read = Date.now();
     state.daily = { days: board.days, series: {} };
     state.readings = {};
@@ -162,6 +164,14 @@
     const history = B.unfold(B.verify(await fetchFile('history.json', state.token, state.config), 'weeks'));
     if (ticket === state.ticket) state.weekly = history;
   }
+  /** Every day of the curves since 2000, once, when an early day is first asked for; who asks meanwhile waits for the same answer. */
+  let asking = null;
+  function loadCurves(ticket) {
+    if (state.curves) return Promise.resolve();
+    const answer = asking || fetchFile('curves.json', state.token, state.config).then((file) => { if (ticket === state.ticket) state.curves = B.unroll(B.verify(file, 'days'), state.daily); });
+    asking = answer;
+    return answer.finally(() => { if (asking === answer) asking = null; });
+  }
 
   /* ------------------------------------------------------------------ the frame: tabs, range, base, settings */
 
@@ -182,14 +192,15 @@
     if (!same) window.scrollTo(0, 0);
   }
 
-  /** The two choices that hold for everything below them. */
+  /** The choices that hold for everything below them. */
   function filters(tab) {
     const kinds = new Set(tab.blocks.map((b) => b.type));
     const choice = (name, [title, more], options, now, change) => el('fieldset', { class: 'choice' }, el('legend', null, title, el('span', { class: 'more', text: more })),
       options.map((o) => el('label', null, el('input', { type: 'radio', name, value: o.id, checked: o.id === now, onchange: () => change(o.id) }), el('span', { text: o.name }))));
     $('filters').replaceChildren(
       ...(kinds.has('lines') || kinds.has('bars') ? [choice('range', ['그래프', ' 기간'], B.RANGES, range().id, chooseRange)] : []),
-      ...(kinds.has('matrix') ? [choice('base', ['표의 변화', ' 기준'], B.BASES, base().id, (id) => { state.view.base = id; remember(KEYS.view, state.view); show(tab); })] : []));
+      ...(kinds.has('matrix') ? [choice('base', ['표의 변화', ' 기준'], B.BASES, base().id, (id) => { state.view.base = id; remember(KEYS.view, state.view); show(tab); })] : []),
+      ...(kinds.has('curves') ? curves.choices() : []));
     $('filters').hidden = !$('filters').children.length;
   }
 
@@ -330,10 +341,12 @@
 
   /* ------------------------------------------------------------------ the one drawing: lines over equal steps, for days, weeks and tenors */
 
-  /** Draws into `host`.  Pictures are made in two steps (see paint): legend first, then a function that draws at the size left. */
+  /** Draws into `host`.  Pictures are made in two steps (see paint): legend first, then a function that draws at the size left.  Returns the
+      sheet and its two scales, for whoever draws more on it.  `reach`: two values that shall be on it as well; `band`: [lowest, highest] of
+      each place, as an area behind the lines; a `quiet` line is only read out, not drawn. */
   function plot(host, o) {
-    const width = Math.max(240, Math.floor(o.width)), height = Math.max(LEAST, Math.floor(o.height || 0));
-    const all = o.lines.flatMap((l) => l.v.filter(has));
+    const width = Math.max(o.narrow || 240, Math.floor(o.width)), height = Math.max(o.least || LEAST, Math.floor(o.height || 0));
+    const all = o.lines.flatMap((l) => l.v.filter(has)).concat(o.reach || []);
     if (!all.length) { host.replaceChildren(el('p', { class: 'empty', text: '이 기간에는 값이 없습니다.' })); return; }
     let low = Math.min(...all), high = Math.max(...all);
     if (o.zero) { low = Math.min(low, 0); high = Math.max(high, 0); }
@@ -342,7 +355,7 @@
     if (!(o.zero && high === 0)) high += air;
     if (high === low) high = low + 1;                  // nothing but zeros
 
-    const scale = B.ticks(low, high, 5), texts = scale.values.map((k) => B.number(k, scale.dec));
+    const scale = B.ticks(low, high, o.parts || 5), texts = scale.values.map((k) => B.number(k, scale.dec));
     const left = Math.ceil(Math.max(...texts.map((t) => textWidth(t, 11)))) + 8;
     const longest = Math.ceil(Math.max(...o.lines.map((l) => textWidth(l.name, 12))));
     const named = !o.unnamed && o.lines.length > 1 && o.lines.length <= 4 && width >= 440 && longest <= 116;
@@ -366,11 +379,15 @@
       svg.append(draw('line', { class: 'axis', x1: Math.round(x(i)) + 0.5, x2: Math.round(x(i)) + 0.5, y1: top, y2: floor }));
       return draw('text', { class: 'tick over', x: x(i) + (end ? -6 : 6), y: top + 9, 'text-anchor': end ? 'end' : 'start', text: name });
     });
+    if (o.band) {
+      const at = o.band[0].map((k, i) => (has(k) ? i : -1)).filter((i) => i >= 0), side = (v, list) => list.map((i) => `${x(i).toFixed(1)} ${y(v[i]).toFixed(1)}`).join('L');
+      svg.append(draw('path', { class: 'area', d: `M${side(o.band[1], at)}L${side(o.band[0], at.slice().reverse())}Z` }));
+    }
     if (o.bars) ['up', 'down'].forEach((way) => svg.append(draw('path', { class: `column ${way}`, d: bars(o.lines[0].v, way === 'up' ? 1 : -1, x, y, step) })));
-    else o.lines.forEach((l) => svg.append(draw('path', { class: `line ${l.cls}`, 'data-line': l.name, d: B.path(l.v, o.days, x, y, l.steps, (o.marks || []).map((m) => m[0])) })));
+    else o.lines.filter((l) => !l.quiet).forEach((l) => svg.append(draw('path', { class: `line ${l.cls}`, 'data-line': l.name, d: B.path(l.v, o.days, x, y, l.steps, (o.marks || []).map((m) => m[0])) })));
     svg.append(...words.filter(Boolean));          // legible where a line runs through them
 
-    if (o.dotted) o.lines.forEach((l) => l.v.forEach((k, i) => { if (has(k)) svg.append(draw('circle', { class: `dot small ${l.cls}`, 'data-line': l.name, cx: x(i), cy: y(k), r: 3 })); }));          // each tenor is a price of its own
+    if (o.dotted) o.lines.filter((l) => !l.quiet && (!o.light || l.cls === 'k0')).forEach((l) => l.v.forEach((k, i) => { if (has(k)) svg.append(draw('circle', { class: `dot small ${l.cls}`, 'data-line': l.name, cx: x(i), cy: y(k), r: 3 })); }));          // each tenor is a price of its own
 
     const ends = o.lines.map((l) => { let i = l.v.length - 1; while (i >= 0 && !has(l.v[i])) i--; return i; });
     const places = B.spread(o.lines.map((l, k) => (ends[k] < 0 ? -99 : y(l.v[ends[k]]))), 15, top + 4, floor);
@@ -417,6 +434,7 @@
       point(to);
     });
     host.replaceChildren(svg);
+    return { svg, x, y };
   }
 
   /** The columns that point one way, as one shape: each from the zero line to its value, a little air between them where there is room. */
@@ -621,7 +639,9 @@
       el('p', { class: 'key-line', text: "지금 값을 받아 오는 곳입니다. 과거 구간에만 쓴 곳까지는 Drive에 있는 엑셀의 '출처일람표' 시트에 있습니다." }));
   }
 
-  const BLOCKS = { tiles, lines, bars: (block) => lines(Object.assign({ bars: true }, block)), curve, sheet, matrix, moves, status };
+  const curves = window.MarketCurves({ B, state, el, draw, series, paint, chart, plot, card, grid, legendOf, nameButton, keyOf, old, lateMark, dayOf, showTip, hideTip, loadCurves, explain, say, remind,
+    keep: () => remember(KEYS.view, state.view) });
+  const BLOCKS = { tiles, lines, bars: (block) => lines(Object.assign({ bars: true }, block)), curve, curves: curves.block, sheet, matrix, moves, status };
 
   /* ------------------------------------------------------------------ one series: a click on any name */
 
@@ -659,12 +679,13 @@
   function theme() {
     const root = document.documentElement, dark = () => (root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches);
     const button = $('theme'), label = () => { button.textContent = dark() ? '☀ 밝게' : '☾ 어둡게'; };
-    button.addEventListener('click', () => { root.dataset.theme = dark() ? 'light' : 'dark'; try { localStorage.setItem(KEYS.theme, root.dataset.theme); } catch (e) { /* no storage */ } label(); });
-    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', label);
+    const turn = () => { label(); if (document.querySelector('#blocks canvas')) paint(); };          // what is painted, not drawn, does not follow by itself
+    button.addEventListener('click', () => { root.dataset.theme = dark() ? 'light' : 'dark'; try { localStorage.setItem(KEYS.theme, root.dataset.theme); } catch (e) { /* no storage */ } turn(); });
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', turn);
     label();
     let kept;                                          // paper is white
-    window.addEventListener('beforeprint', () => { kept = root.dataset.theme; root.dataset.theme = 'light'; });
-    window.addEventListener('afterprint', () => { if (kept) root.dataset.theme = kept; else delete root.dataset.theme; });
+    window.addEventListener('beforeprint', () => { kept = root.dataset.theme; root.dataset.theme = 'light'; turn(); });
+    window.addEventListener('afterprint', () => { if (kept) root.dataset.theme = kept; else delete root.dataset.theme; turn(); });
   }
 
   const typed = () => visible($('cfg-token').value);

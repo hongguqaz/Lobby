@@ -10,6 +10,7 @@
 (function () {
   'use strict';
   var KEYS = {
+    'market-board-facade': '0ffe1abd1a08215353c233d6e009613e95eec4253832a761af28ff37ac5a150c',
     'fin-lab':       '0ffe1abd1a08215353c233d6e009613e95eec4253832a761af28ff37ac5a150c',
     'legal-quarter': '0ffe1abd1a08215353c233d6e009613e95eec4253832a761af28ff37ac5a150c',
     'maiden-hall':   '0ffe1abd1a08215353c233d6e009613e95eec4253832a761af28ff37ac5a150c',

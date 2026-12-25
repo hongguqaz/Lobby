@@ -1,15 +1,19 @@
-/* Market Board Facade - Lobby.  The arithmetic of the board: days, changes, axes, the two files.  Plain functions without a page,
+/* Market Board Facade - Lobby.  The arithmetic of the board: days, changes, axes, curves, the files.  Plain functions without a page,
    tested by market-board-facade/test-board.mjs; board.js draws with them. */
 (function (root) {
   'use strict';
 
-  const FORMAT = 1;                                    // of the two files; marketdb/board.py says the same
+  const FORMAT = 1;                                    // of the three files; marketdb/board.py says the same
   const RANGES = [
     { id: '1m', name: '1개월', months: 1 }, { id: '3m', name: '3개월', months: 3 }, { id: '6m', name: '6개월', months: 6 }, { id: '1y', name: '1년', months: 12 },
     { id: '3y', name: '3년', months: 36, long: true }, { id: '5y', name: '5년', months: 60, long: true }, { id: '10y', name: '10년', months: 120, long: true },
     { id: 'all', name: '전체', long: true }];
   const BASES = [{ id: 'd', name: '전일' }, { id: 'w', name: '1주' }, { id: 'm', name: '1개월' }, { id: 'ytd', name: '연초' }, { id: 'y', name: '1년' }];
+  /* With what a yield curve is compared: `name` on the button, `label` in the legend. */
+  const SINCE = [{ id: 'w', name: '1주', label: '1주 전' }, { id: 'm', name: '1개월', label: '1개월 전' }, { id: 'q', name: '3개월', label: '3개월 전' }, { id: 'y', name: '1년', label: '1년 전' },
+    { id: 'qe', name: '전분기말', label: '전분기말' }, { id: 'ye', name: '전년말', label: '전년말' }, { id: 'day', name: '날짜', label: '고른 날짜' }];
   const STALE = 15;                                    // days: a value older than this does not stand for the day asked for
+  const NEAR = 4;                                      // days: how much older than its curve one tenor may be (over a weekend) where the others have come
   const GAP = 31;                                      // days: a line is drawn across holidays, not across a break in the series
   const DAY = 86400000;
   const CONTRACT = '월물';                               // what changes in a futures price, as against the benchmark bond of a yield
@@ -122,6 +126,31 @@
     return out;
   }
 
+  /* ------------------------------------------------------------------ yield curves: `rows` holds the daily yields of each tenor, on the same days */
+
+  /** The day that a comparison asks for, counted from `day`; `chosen` is the one picked in the calendar. */
+  function sinceDay(id, day, chosen) {
+    const y = +day.slice(0, 4), quarter = Math.floor((+day.slice(5, 7) - 1) / 3);
+    return { w: () => daysBefore(day, 7), m: () => monthsBefore(day, 1), q: () => monthsBefore(day, 3), y: () => monthsBefore(day, 12),
+      qe: () => iso(Date.UTC(y, 3 * quarter, 0)), ye: () => `${y - 1}-12-31`, day: () => chosen }[id]();
+  }
+
+  /** The curve as it stood on a day: the last one up to then (`day`, its own; '' where there is none), with null for a tenor it lacks. */
+  function curveAt(rows, days, day) {
+    const own = Math.max(-1, ...rows.map((v) => valueAt(v, days, indexAt(days, day), STALE)));
+    return { day: own < 0 ? '' : days[own], v: rows.map((v) => { const k = valueAt(v, days, own, NEAR); return k < 0 ? null : v[k]; }) };
+  }
+
+  /** The curves from one day to another, each of its own day alone; days with fewer than two tenors are left out. */
+  function stretch(rows, days, from, to) {
+    const at = [];
+    for (let i = indexAt(days, daysBefore(from, 1)) + 1; i < days.length && days[i] <= to; i++) if (rows.filter((v) => has(v[i])).length > 1) at.push(i);
+    return { days: at.map((i) => days[i]), rows: rows.map((v) => at.map((i) => (has(v[i]) ? v[i] : null))) };
+  }
+
+  /** At most `most` of the positions 0 ... n - 1, evenly, the first and the last among them. */
+  const thin = (n, most) => Array.from({ length: Math.min(n, most) }, (_, k) => (n <= most ? k : Math.round((k * (n - 1)) / (most - 1))));
+
   /* ------------------------------------------------------------------ axes */
 
   /** Several series set to 100 on the first day, each against its last value up to that day (`before`), as the tables count their changes.
@@ -207,7 +236,20 @@
     return { days: history.weeks, series: out };
   }
 
-  const api = { RANGES, BASES, FORMAT, daysBefore, monthsBefore, indexAt, valueAt, number, change, signed, usual, reading, rebase, ticks, dayTicks, path, spread, verify, unfold, moveDecimals, moveUnit, shortDay, longDay, fullDay };
+  /** Every day of the curves since 2000 (curves.json).  Its numbers are whole, each the step from the one before it.  From the first day of the
+      board on the board's own numbers stand, so that both can never tell two things. */
+  function unroll(file, daily) {
+    const early = indexAt(file.days, daysBefore(daily.days[0], 1)) + 1, out = {};
+    Object.keys(file.series).filter((id) => daily.series[id]).forEach((id) => {
+      const s = file.series[id], v = new Array(early).fill(null), one = 10 ** s.scale;
+      let sum = 0;
+      for (let k = 0; k < s.v.length && s.from + k < early; k++) if (has(s.v[k])) { sum += s.v[k]; v[s.from + k] = sum / one; }
+      out[id] = v.concat(daily.series[id]);
+    });
+    return { days: file.days.slice(0, early).concat(daily.days), series: out };
+  }
+
+  const api = { RANGES, BASES, SINCE, FORMAT, daysBefore, monthsBefore, indexAt, valueAt, number, change, signed, usual, reading, rebase, ticks, dayTicks, path, spread, verify, unfold, unroll, sinceDay, curveAt, stretch, thin, moveDecimals, moveUnit, shortDay, longDay, fullDay };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.MarketBoard = api;
 })(typeof window !== 'undefined' ? window : null);
