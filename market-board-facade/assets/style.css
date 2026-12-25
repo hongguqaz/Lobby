@@ -149,9 +149,9 @@ h1 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -0.01em; }
 .tints { display: inline-block; width: 120px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-inline: 4px; }
 .journey .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-bottom: 8px; } .journey .row .choice { margin: 0; } .journey .row .facts { flex: 1 1 320px; margin: 0; font-variant-numeric: tabular-nums; }
 .journey .time { flex-wrap: nowrap; gap: 8px; margin: 10px 0; } .play { min-width: 84px; white-space: nowrap; }
-.slider { flex: 1 1 auto; min-width: 60px; height: 28px; margin: 0; appearance: none; background: none; cursor: pointer; border-radius: 8px; --way: linear-gradient(90deg, var(--s2) var(--at, 0%), var(--axis) var(--at, 0%)); }
+.slider { flex: 1 1 auto; min-width: 60px; height: 28px; margin: 0; -webkit-appearance: none; appearance: none; background: none; cursor: pointer; border-radius: 8px; --way: linear-gradient(90deg, var(--s2) var(--at, 0%), var(--axis) var(--at, 0%)); }
 .slider::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--way); } .slider::-moz-range-track { height: 4px; border-radius: 2px; background: var(--way); }
-.slider::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%; border: 0; background: var(--s2); box-shadow: 0 0 0 2px var(--surface); } .slider::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; border: 0; background: var(--s2); box-shadow: 0 0 0 2px var(--surface); }
+.slider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%; border: 0; background: var(--s2); box-shadow: 0 0 0 2px var(--surface); } .slider::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; border: 0; background: var(--s2); box-shadow: 0 0 0 2px var(--surface); }
 @container (max-width: 550px) { .journey .time { flex-wrap: wrap; } .slider { order: 9; flex-basis: 100%; } .time .date { margin-left: auto; } .versus thead .key { display: block; margin: 0 0 4px auto; } }
 
 /* ---------- tables */

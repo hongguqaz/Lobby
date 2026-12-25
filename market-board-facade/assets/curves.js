@@ -163,7 +163,7 @@
         const spot = table.scrollLeft;
         table.replaceChildren(numbers(choice, found)); table.scrollLeft = spot;
         const star = table.querySelector('.star');
-        foot.textContent = `변화는 bp, 그 아래 작은 글씨는 그날의 금리(%)와 금리차(bp)입니다.${star ? ' * 그 사이에 지표물이 새 채권으로 바뀌어, 시장 움직임이 아닌 몫이 섞여 있습니다.' : ''}`;
+        foot.textContent = `${found.sets.length ? '변화는 bp, 그 아래 작은 글씨는 그날의 금리(%)와 금리차(bp)입니다.' : '변화는 bp입니다.'}${star ? ' * 그 사이에 지표물이 새 채권으로 바뀌어, 시장 움직임이 아닌 몫이 섞여 있습니다.' : ''}`;
         return drawing(host, points, found, { least: 300, label: `${title.textContent}. ${points.map(([term], i) => `${term} ${B.number(found.now.v[i], decimals(points))}`).join(', ')}` });
       });
       box.sync = () => which.sync();
